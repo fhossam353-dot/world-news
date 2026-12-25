@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseFeed, merge, select, classify, decodeBytes } from "../public/news.js";
+import { parseFeed, merge, select, classify, decodeBytes, norm } from "../public/news.js";
+import { PLACES, ARAB, EUROPE } from "../public/places.js";
 import { sourcesDoc } from "../tools/sources-doc.js";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -37,15 +38,34 @@ test("finds the place", () => {
   assert.equal(about("مواقيت الصلاة وموعد أذان المغرب").place, null);
   assert.equal(about("مصرع شخص في حادث").place, null);
   assert.equal(about("Tell us what you think").place, null);
+  assert.equal(about("جنوب السودان يعلن موعد الانتخابات").place.name, "جنوب السودان");
+  assert.equal(about("غينيا بيساو تستعد للانتخابات").place.name, "غينيا بيساو");
+  assert.equal(about("Papua New Guinea quake").place.name, "بابوا غينيا الجديدة");
+  assert.equal(about("حريق في ولاية جورجيا").place.name, "ولاية جورجيا");
+  assert.equal(about("مدرسة بنين جديدة").place, null);
+});
+
+test("places are unique, normalized and on the map", () => {
+  assert.equal(new Set(PLACES.map((p) => p[0])).size, PLACES.length);
+  for (const [name, lon, lat, country, list] of PLACES) {
+    assert.ok(Math.abs(lon) <= 180 && Math.abs(lat) <= 90 && country, name);
+    assert.equal(norm(list), list, name);
+    for (const word of list.split("|")) assert.equal(about(word).place?.name, name, word);
+  }
+  const known = new Set(PLACES.map((p) => p[3]));
+  for (const code of [...ARAB, ...EUROPE]) assert.ok(known.has(code), code);
 });
 
 test("sorts stories into sections", () => {
-  assert.deepEqual(about("غارات جديدة على المدينة").cats, ["war"]);
+  assert.deepEqual(about("غارات جديدة على المدينة").cats, ["war", "world"]);
   assert.equal(about("ارتفاع أسعار الذهب").cat, "economy");
   assert.equal(about("Oil prices slide").cat, "economy");
   assert.equal(about("هجوم الفريق في المباراة").cat, "world");
   assert.deepEqual(about("قرار جديد", { region: "egypt" }).cats, ["egypt"]);
   assert.deepEqual(about("Missile strike", { region: "us" }).cats, ["war", "us"]);
+  assert.equal(about("مجلس الوزراء العراقي يجتمع في بغداد", { region: "egypt" }).cat, "arab");
+  assert.equal(about("Voters head to the polls in Portugal", { region: "us" }).cat, "europe");
+  assert.equal(about("فيضانات في نيبال").cat, "world");
 });
 
 test("merges without repeats, newest first, and searches loosely", () => {

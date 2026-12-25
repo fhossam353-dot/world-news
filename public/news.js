@@ -1,12 +1,14 @@
-import { PLACES } from "./places.js";
+import { PLACES, ARAB, EUROPE } from "./places.js";
 
 export const CATEGORIES = {
   all: { name: "الكل", heading: "آخر التحديثات", tone: "#0c1a2b", bright: "#c9d7e6" },
   war: { name: "حروب", heading: "آخر أخبار الحروب", tone: "#b5301a", bright: "#ff7557" },
   economy: { name: "اقتصاد", heading: "آخر أخبار الاقتصاد", tone: "#0b57bd", bright: "#63a8ff" },
   egypt: { name: "مصر", heading: "آخر أخبار مصر", tone: "#855300", bright: "#ffc043" },
+  arab: { name: "دول عربية", heading: "آخر أخبار الدول العربية", tone: "#8a2b5c", bright: "#ff9acb" },
+  europe: { name: "دول أوروبا", heading: "آخر أخبار أوروبا", tone: "#4b3fb0", bright: "#b3a8ff" },
   us: { name: "أمريكا", heading: "آخر أخبار أمريكا", tone: "#0b6b5c", bright: "#4fd1b5" },
-  world: { name: "العالم", heading: "", tone: "#33475e", bright: "#c9d7e6" },
+  world: { name: "باقي العالم", heading: "آخر أخبار باقي العالم", tone: "#33475e", bright: "#c9d7e6" },
 };
 
 const WAR = "حرب|حروب|قصف|غاره|غارات|هجوم|هجمات|جيش|قتلي|شهداء|هدنه|وقف اطلاق النار|وقف لاطلاق النار|صاروخ|صواريخ|مسيرات|عسكري|عسكريه|معارك|اشتباكات|احتلال|نزوح|war|wars|airstrike|airstrikes|air strikes|missile|missiles|troops|ceasefire|cease-fire|truce|military|army|drone|drones|invasion|bombing|shelling|militants|hostages";
@@ -22,9 +24,9 @@ export const norm = (s) =>
     .replace(/ة/g, "ه");
 
 // بيطابق الكلمة كاملة مع حروف زي و، ف، ب، ك، ل، ال (القاهرة، للقاهرة، بالقاهرة)
-const words = (list) => {
+const words = (list, flags = "u") => {
   const any = list.replace(/\./g, "\\.").replace(/(^|\|)ال/g, "$1(?:ال|لل)");
-  return new RegExp(`(?<![\\p{L}\\p{N}])(?:[وف])?(?:[بكل])?(?:ال|ل)?(?:${any})(?![\\p{L}\\p{N}])`, "u");
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:[وف])?(?:[بكل])?(?:ال|ل)?(${any})(?![\\p{L}\\p{N}])`, flags);
 };
 
 const war = words(WAR);
@@ -32,19 +34,28 @@ const economy = words(ECONOMY);
 const sport = words(SPORT);
 const leaders = words(LEADERS);
 const prayer = words("صلاه|اذان|مواقيت");
-const places = PLACES.map(([name, lon, lat, country, list]) => ({ name, lon, lat, country, test: words(list) }));
-const washington = places.find((p) => p.name === "واشنطن");
+
+// كل أسماء الأماكن في بحث واحد بدل بحث لكل دولة، والاسم الأطول قبل الأقصر (غينيا بيساو قبل غينيا)
+const placeOf = new Map(
+  PLACES.flatMap(([name, lon, lat, country, list]) => list.split("|").map((word) => [word, { name, lon, lat, country }])),
+);
+const anyPlace = words([...placeOf.keys()].sort((a, b) => b.length - a.length).join("|"), "gu");
+const washington = placeOf.get("واشنطن");
 
 function firstPlace(text) {
-  let best = null;
-  let at = Infinity;
-  for (const p of places) {
-    const i = text.search(p.test);
-    if (i < 0 || i >= at || (p.country === "ma" && prayer.test(text))) continue;
-    best = p;
-    at = i;
+  for (const [, word] of text.matchAll(anyPlace)) {
+    const place = placeOf.get(word) ?? placeOf.get(word.replace(/^لل/, "ال"));
+    if (place.country !== "ma" || !prayer.test(text)) return place;
   }
-  return best;
+  return null;
+}
+
+// قسم البلد من مكان الخبر، ولو مش معروف يبقى من بلد المصدر
+function regionOf(country, feedRegion) {
+  if (!country) return feedRegion;
+  if (country === "egypt" || country === "us") return country;
+  if (ARAB.includes(country)) return "arab";
+  return EUROPE.includes(country) ? "europe" : "world";
 }
 
 export function classify(item) {
@@ -56,12 +67,11 @@ export function classify(item) {
     if (war.test(title)) cats.push("war");
     if (economy.test(title) || item.source === "cnbc") cats.push("economy");
   }
-  if (item.region === "egypt" || place?.country === "egypt") cats.push("egypt");
-  if (item.region === "us" || place?.country === "us") cats.push("us");
+  cats.push(regionOf(place?.country, item.region));
   return {
     ...item,
     cats,
-    cat: cats[0] ?? "world",
+    cat: cats[0],
     place: place && { name: place.name, lon: place.lon, lat: place.lat },
   };
 }
@@ -112,7 +122,10 @@ export function merge(lists) {
   return lists
     .flat()
     .sort((a, b) => b.date - a.date)
-    .filter((n) => !seen.has(n.url) && !seen.has(n.title) && seen.add(n.url) && seen.add(n.title));
+    .filter((n) => {
+      const title = `${n.source}|${n.title}`;
+      return !seen.has(n.url) && !seen.has(title) && seen.add(n.url) && seen.add(title);
+    });
 }
 
 export function select(items, cat = "all", query = "") {

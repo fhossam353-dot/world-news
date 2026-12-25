@@ -1,6 +1,15 @@
 import { CATEGORIES, parseFeed, merge, select, decodeBytes } from "./news.js";
 import { Globe } from "./globe.js";
 import { SCENES } from "./scenes.js";
+import { PLACES } from "./places.js";
+import { store } from "./store.js";
+import { related } from "./similar.js";
+import { DEFAULTS } from "./alerts.js";
+import { shareCard } from "./sharecard.js";
+import {
+  app, on, translation, startTranslation, setTranslation, translateAll, arabicTitle, titleOf, summaryOf, isTranslated,
+  canSpeak, speech, speak, stopSpeaking,
+} from "./native.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -15,11 +24,15 @@ const ICONS = {
   globe: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18",
   cards: "M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M9 15h6",
   list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
-  sources: "M5 19v.01M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14",
+  saved: "M7 4h10a1 1 0 0 1 1 1v15l-6-4l-6 4V5a1 1 0 0 1 1-1",
+  more: "M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4",
+  listen: "M4 10v4h3l5 4V6l-5 4zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11",
+  image: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M4 16l5-5l4 4l3-3l4 4M15 8.500v.01",
+  stop: "M7 7h10v10H7z",
 };
-const TABS = { globe: "الكرة", cards: "كروت", list: "القايمة", sources: "المصادر" };
+const TABS = { globe: "الكرة", cards: "كروت", list: "القايمة", saved: "المحفوظ", more: "المزيد" };
 const REGIONS = { us: "أخبار أمريكية", egypt: "أخبار مصرية", world: "أخبار عربية وعالمية" };
-const FILTERS = ["all", "war", "economy", "egypt", "us"];
+const FILTERS = ["all", "war", "economy", "egypt", "arab", "europe", "us", "world"];
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -44,28 +57,11 @@ function icon(name) {
   return svg;
 }
 
-const store = {
-  get(key, fallback) {
-    try {
-      return JSON.parse(localStorage.getItem(key)) ?? fallback;
-    } catch {
-      return fallback;
-    }
-  },
-  set(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      /* المساحة مليانة: الأخبار هتفضل في الذاكرة بس */
-    }
-  },
-};
-
-const saved = store.get("news", { at: 0, items: [] });
+const last = store.get("news", { at: 0, items: [] });
 const state = {
   feeds: [],
-  items: saved.items,
-  at: saved.at,
+  items: last.items,
+  at: last.at,
   health: store.get("health", {}),
   off: store.get("off", []),
   cat: "all",
@@ -75,6 +71,10 @@ const state = {
   loading: false,
   failed: false,
   open: null,
+  original: false,
+  saved: store.get("saved", []),
+  alerts: { ...DEFAULTS, ...store.get("alerts", {}) },
+  alertsBlocked: false,
 };
 
 /* الوقت والنصوص */
@@ -92,10 +92,19 @@ function when(date) {
 const join = (...parts) => parts.filter(Boolean).join("، ");
 const origin = (n) => join(n.place?.name, n.sourceName);
 const storyLink = (n) => `#story=${encodeURIComponent(n.url)}`;
+const others = (n) => related(n, active(state.items), arabicTitle);
+const findStory = (url) => [state.items, state.saved, store.get("alertLog", {}).stories ?? []].flat().find((n) => n.url === url) ?? (state.open?.url === url ? state.open : null);
 const active = (items) => items.filter((n) => !state.off.includes(n.source));
 // أول خبر ظاهر بيبقى عربي لو فيه واحد من أحدث الأخبار
-const headline = (items) => items.slice(0, 15).find((n) => n.lang === "ar") ?? items[0];
-const visible = (query = "") => select(active(state.items), state.cat, query);
+const headline = (items) => items.slice(0, 15).find(arabicTitle) ?? items[0];
+function visible(query = "") {
+  const all = active(state.items);
+  const found = select(all, state.cat, query);
+  if (!query) return found;
+  const translated = select(all.filter(isTranslated).map((n) => ({ ...n, title: titleOf(n), summary: summaryOf(n), url: n.url })), state.cat, query);
+  const urls = new Set([...found, ...translated].map((n) => n.url));
+  return all.filter((n) => urls.has(n.url));
+}
 
 /* التحميل */
 async function load() {
@@ -138,6 +147,14 @@ async function load() {
   document.body.classList.remove("busy");
   console.info(`news: ${state.items.length} items, ${feeds.filter((f) => state.health[f.id] > 0).length}/${feeds.length} sources`);
   render();
+  translate();
+}
+
+const translate = () => translateAll(active(state.items).slice(0, 200), [...state.items, ...state.saved], refresh);
+
+// بيحدث الشاشة من غير ما يقطع على المستخدم وهو بيقرا
+function refresh() {
+  if (!document.hidden) render();
 }
 
 function statusText(count) {
@@ -152,7 +169,18 @@ function statusText(count) {
 const isDark = () => document.documentElement.dataset.theme === "dark";
 const toneOf = (cat) => (cat === "all" && isDark() ? "#24405f" : CATEGORIES[cat].tone);
 
+let chipScroll = 0;
+document.addEventListener("scroll", (e) => e.target.matches?.(".sections") && (chipScroll = e.target.scrollLeft), true);
+
 function chips(root, colored) {
+  root.classList.add("sections");
+  requestAnimationFrame(() => {
+    root.scrollLeft = chipScroll;
+    const box = root.getBoundingClientRect();
+    const chip = root.querySelector('[aria-pressed="true"]').getBoundingClientRect();
+    if (chip.left < box.left) root.scrollLeft += chip.left - box.left - 24;
+    else if (chip.right > box.right) root.scrollLeft += chip.right - box.right + 24;
+  });
   root.replaceChildren(
     ...FILTERS.map((id) =>
       el(
@@ -193,13 +221,13 @@ function spotsOf(items) {
 }
 
 function renderGlobe() {
-  const all = visible().slice(0, 80);
+  const all = visible();
   const lead = headline(all.filter((n) => n.place)) ?? all[0];
-  const items = lead ? [lead, ...all.filter((n) => n !== lead)] : [];
-  const picked = items.find((n) => n.url === state.picked) ?? lead;
-  state.picked = picked?.url ?? null;
+  const picked = all.find((n) => n.url === state.picked) ?? lead;
+  const items = [...new Set([lead, ...all.slice(0, 80), picked])].filter(Boolean);
   chips($("#globe .chips"));
   $("#globe .status").textContent = statusText(items.length);
+  $("#globe .invite").hidden = !(app?.enableAlerts && items.length && !state.alerts.on && !store.get("invited", false));
   $("#globe .rows").replaceChildren(
     ...items.map((n) => {
       const color = CATEGORIES[n.cat].bright;
@@ -208,7 +236,7 @@ function renderGlobe() {
           "a",
           { class: "picked", href: storyLink(n), style: `background:${color}` },
           el("span", { class: "line" }, el("span", {}, origin(n)), el("time", {}, when(n.date))),
-          el("span", { class: "title", dir: "auto" }, n.title),
+          el("span", { class: "title", dir: "auto" }, titleOf(n)),
           el("span", { class: "go" }, "افتح الخبر", icon("next")),
         );
       }
@@ -222,12 +250,12 @@ function renderGlobe() {
           },
         },
         el("span", { class: "dot", style: n.place ? `background:${color}` : `border:2px solid ${color}` }),
-        el("span", {}, el("span", { class: "meta" }, origin(n)), el("span", { class: "title", dir: "auto" }, n.title)),
+        el("span", {}, el("span", { class: "meta" }, origin(n)), el("span", { class: "title", dir: "auto" }, titleOf(n))),
         el("time", { class: "meta" }, when(n.date)),
       );
     }),
   );
-  const spots = spotsOf(items);
+  const spots = spotsOf(all);
   if (JSON.stringify(spots) !== JSON.stringify(globe.spots)) globe.setSpots(spots);
   if (globe.selected !== (picked?.place?.name ?? null)) globe.focus(picked?.place?.name ?? null);
 }
@@ -264,8 +292,8 @@ function renderCards() {
         "div",
         { class: "text" },
         el("span", { class: "tag", style: `background:${scene.accent};color:#14100c` }, CATEGORIES[n.cat].name),
-        el("h2", { dir: "auto", class: n.title.length > 85 ? "long" : undefined }, n.title),
-        n.summary && el("p", { dir: "auto" }, n.summary),
+        el("h2", { dir: "auto", class: titleOf(n).length > 85 ? "long" : undefined }, titleOf(n)),
+        summaryOf(n) && el("p", { dir: "auto" }, summaryOf(n)),
         el("div", { class: "from" }, join(origin(n), when(n.date))),
         el(
           "div",
@@ -292,6 +320,7 @@ $("#cards").addEventListener("pointerup", (e) => {
 function row(n) {
   const { name, tone, bright } = CATEGORIES[n.cat];
   const color = isDark() ? bright : tone;
+  const count = others(n).length + 1;
   return el(
     "a",
     { class: "item", href: storyLink(n) },
@@ -300,8 +329,8 @@ function row(n) {
     el(
       "span",
       { class: "what" },
-      el("span", { class: "title", dir: "auto" }, n.title),
-      el("span", { class: "meta" }, el("b", { style: `color:${color}` }, name), `، ${origin(n)}`),
+      el("span", { class: "title", dir: "auto" }, titleOf(n)),
+      el("span", { class: "meta" }, el("b", { style: `color:${color}` }, name), `، ${origin(n)}`, isTranslated(n) && "، مترجم", count > 1 && `، ${count === 2 ? "مصدرين" : `${count} مصادر`}`),
     ),
   );
 }
@@ -318,7 +347,7 @@ function renderList() {
             "a",
             { href: storyLink(lead) },
             el("span", { class: "tag", style: `color:${CATEGORIES[lead.cat].tone}` }, CATEGORIES[lead.cat].name),
-            el("span", { class: "title", dir: "auto" }, lead.title),
+            el("span", { class: "title", dir: "auto" }, titleOf(lead)),
             el("span", { class: "from" }, join(origin(lead), when(lead.date))),
           ),
         ]
@@ -332,14 +361,20 @@ function renderList() {
 
 /* صفحة الخبر */
 function renderStory(url) {
-  const n = state.items.find((x) => x.url === url) ?? (state.open?.url === url ? state.open : null);
+  const n = findStory(url);
   if (!n) return location.replace("#list");
-  const reopened = state.open === n || state.open?.url === url;
+  const reopened = state.open?.url === url;
+  if (!reopened) state.original = false;
   state.open = n;
   const { name, tone } = CATEGORIES[n.cat];
-  const also = active(state.items).filter((x) => x !== n && x.cat === n.cat).slice(0, 4);
-  const translated = `https://translate.google.com/translate?sl=en&tl=ar&u=${encodeURIComponent(n.url)}`;
+  const same = others(n);
+  const also = active(state.items).filter((x) => x.url !== n.url && x.cat === n.cat && !same.includes(x)).slice(0, 4);
+  const isSaved = state.saved.some((x) => x.url === n.url);
+  const translated = isTranslated(n) && !state.original;
+  const english = n.lang !== "ar";
+  const translatedPage = `https://translate.google.com/translate?sl=en&tl=ar&u=${encodeURIComponent(n.url)}`;
   const root = $("#story");
+  const tool = (id, label, onclick, pressed) => el("button", { class: "round", "aria-label": label, "aria-pressed": pressed, onclick }, icon(id));
   root.replaceChildren(
     el(
       "div",
@@ -347,43 +382,211 @@ function renderStory(url) {
       el(
         "div",
         { class: "bar" },
-        el("button", { class: "round", "aria-label": "رجوع", onclick: () => (history.length > 1 ? history.back() : location.replace("#list")) }, icon("back")),
-        el("button", { class: "round", "aria-label": "مشاركة الخبر", onclick: () => share(n) }, icon("share")),
+        tool("back", "رجوع", () => (history.length > 1 ? history.back() : location.replace("#list"))),
+        el(
+          "div",
+          { class: "tools" },
+          canSpeak && (!english || translated) && tool("listen", "اسمع الخبر", () => speak([{ title: titleOf(n), text: `${titleOf(n)}. ${summaryOf(n)}` }])),
+          tool("saved", isSaved ? "شيل من المحفوظ" : "احفظ الخبر", () => toggleSaved(n), String(isSaved)),
+          tool("image", "شارك الخبر صورة", () => shareImage(n)),
+          tool("share", "شارك رابط الخبر", () => share(n)),
+        ),
       ),
       el("span", { class: "tag", style: `color:${tone}` }, name),
-      el("h1", { dir: "auto" }, n.title),
+      el("h1", { dir: "auto" }, translated ? titleOf(n) : n.title),
       el("span", { class: "from" }, join(origin(n), n.date && day.format(n.date), n.date && `الساعة ${clock.format(n.date)}`)),
     ),
     el(
       "div",
       { class: "body" },
-      el("p", { class: "summary", dir: "auto" }, n.summary || "المصدر مبعتش ملخص للخبر ده. افتحه من الزرار اللي تحت."),
+      el("p", { class: "summary", dir: "auto" }, (translated ? summaryOf(n) : n.summary) || "المصدر مبعتش ملخص للخبر ده. افتحه من الزرار اللي تحت."),
+      english && translationNote(n),
+      same.length > 0 &&
+        el(
+          "section",
+          { class: "compare" },
+          el("h2", {}, "نفس الخبر عند مصادر تانية"),
+          same.map((x) =>
+            el(
+              "a",
+              { href: storyLink(x) },
+              el("b", {}, x.sourceName),
+              el("span", { class: "title", dir: "auto" }, titleOf(x)),
+              summaryOf(x) && el("span", { class: "said", dir: "auto" }, summaryOf(x)),
+            ),
+          ),
+        ),
       also.length > 0 &&
         el(
           "section",
           {},
           el("h2", {}, "أخبار تانية في نفس القسم"),
-          also.map((x) => el("a", { class: "also", href: storyLink(x) }, el("time", { class: "meta" }, when(x.date)), el("span", { class: "title", dir: "auto" }, x.title))),
+          also.map((x) => el("a", { class: "also", href: storyLink(x) }, el("time", { class: "meta" }, when(x.date)), el("span", { class: "title", dir: "auto" }, titleOf(x)))),
         ),
     ),
     el(
       "div",
       { class: "foot" },
-      el("a", { class: "wide", href: n.url, target: "_blank", rel: "noopener noreferrer" }, `اقرا الخبر من ${n.sourceName}`),
-      n.lang === "en" && el("a", { class: "wide second", href: translated, target: "_blank", rel: "noopener noreferrer" }, "اقراه مترجم عربي"),
+      english && el("a", { class: "wide", href: translatedPage, target: "_blank", rel: "noopener noreferrer" }, "اقرا المقال كله بالعربي"),
+      el("a", { class: english ? "wide second" : "wide", href: n.url, target: "_blank", rel: "noopener noreferrer" }, english ? "المقال الأصلي" : `اقرا الخبر من ${n.sourceName}`),
     ),
   );
   if (!reopened) root.scrollTop = 0;
 }
 
+function translationNote(n) {
+  if (isTranslated(n)) {
+    return el(
+      "p",
+      { class: "note" },
+      "الترجمة من Google Translate وممكن تغلط. ",
+      el("button", { class: "link", onclick: () => ((state.original = !state.original), render()) }, state.original ? "ارجع للترجمة" : "شوف الأصل"),
+    );
+  }
+  if (!app?.startTranslator || translation.state === "ready") return null;
+  const busy = translation.state === "downloading";
+  return el(
+    "p",
+    { class: "note" },
+    busy ? "بننزّل ملف الترجمة..." : "الخبر ده لسه بالإنجليزي. ",
+    !busy && el("button", { class: "link", onclick: translateNow }, "ترجمه دلوقتي (هينزل حوالي 30 ميجا مرة واحدة)"),
+  );
+}
+
+function translateNow() {
+  if (!translation.on) setTranslation(true);
+  startTranslation(true);
+  render();
+}
+
+function toggleSaved(n) {
+  const has = state.saved.some((x) => x.url === n.url);
+  const copy = isTranslated(n) ? { ...n, arabic: [titleOf(n), summaryOf(n)] } : n;
+  state.saved = has ? state.saved.filter((x) => x.url !== n.url) : [copy, ...state.saved].slice(0, 300);
+  store.set("saved", state.saved);
+  render();
+}
+
 async function share(n) {
-  if (window.AndroidApp) return window.AndroidApp.share(n.title, n.url);
+  if (app) return app.share(titleOf(n), n.url);
   try {
-    if (navigator.share) await navigator.share({ title: n.title, url: n.url });
+    if (navigator.share) await navigator.share({ title: titleOf(n), url: n.url });
     else await navigator.clipboard.writeText(n.url);
   } catch {
     /* المستخدم قفل نافذة المشاركة */
   }
+}
+
+async function shareImage(n) {
+  const title = titleOf(n);
+  const data = await shareCard({ title, source: n.sourceName, cat: n.cat, rtl: /[\u0600-\u06ff]/.test(title) });
+  if (app?.shareImage) return app.shareImage(data.slice(data.indexOf(",") + 1), `${title}\n${n.url}\n\nمن تطبيق أخبار العالم`);
+  el("a", { href: data, download: "news.jpg" }).click();
+}
+
+/* المحفوظ */
+function renderSaved() {
+  $("#saved").replaceChildren(
+    el("h1", {}, "المحفوظ"),
+    state.saved.length
+      ? el("div", { class: "rows" }, state.saved.map(row))
+      : el("p", { class: "status" }, "لسه محفظتش حاجة. افتح أي خبر ودوس علامة الحفظ فوق، وهتلاقيه هنا حتى من غير نت."),
+  );
+}
+
+/* السماع */
+function listen() {
+  if (speech.index >= 0) return stopSpeaking();
+  const items = (route().view === "list" ? visible(state.query) : visible()).filter(arabicTitle).slice(0, 15);
+  if (items.length) speak(items.map((n) => ({ title: titleOf(n), text: `${n.sourceName}. ${titleOf(n)}.` })));
+}
+
+function renderPlayer() {
+  const item = speech.queue[speech.index];
+  $("#player").hidden = !item && !speech.error;
+  $("#player p").textContent = item ? item.title : speech.error;
+  $("#player [data-play=next]").hidden = !item || speech.index >= speech.queue.length - 1;
+}
+on("speaking", renderPlayer);
+
+/* المزيد */
+function setAlerts(change) {
+  Object.assign(state.alerts, change);
+  store.set("alerts", state.alerts);
+  app?.scheduleAlerts?.(state.alerts.on);
+  render();
+}
+
+function askForAlerts() {
+  store.set("invited", true);
+  state.alertsBlocked = false;
+  app.enableAlerts();
+}
+on("alerts", (allowed) => {
+  state.alertsBlocked = !allowed;
+  setAlerts({ on: allowed });
+});
+
+const setting = (title, text, on, onclick) =>
+  el(
+    "div",
+    { class: "source" },
+    el("div", {}, el("div", { class: "name" }, title), text && el("div", { class: "meta" }, text)),
+    el("button", { class: "switch", role: "switch", "aria-checked": String(on), "aria-label": title, onclick }),
+  );
+
+function alertOptions() {
+  const { topics, places } = state.alerts;
+  const flip = (list, x) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  const picker = el(
+    "select",
+    { "aria-label": "ضيف بلد" },
+    el("option", { value: "" }, "ضيف بلد أو مدينة..."),
+    PLACES.map(([name]) => name).filter((name) => !places.includes(name)).sort((a, b) => a.localeCompare(b, "ar")).map((name) => el("option", { value: name }, name)),
+  );
+  picker.addEventListener("change", () => picker.value && setAlerts({ places: [...places, picker.value] }));
+  return el(
+    "div",
+    { class: "options" },
+    el("div", { class: "chips wrap" }, FILTERS.slice(1).map((id) => el("button", { "aria-pressed": String(topics.includes(id)), onclick: () => setAlerts({ topics: flip(topics, id) }) }, CATEGORIES[id].name))),
+    places.length > 0 && el("div", { class: "chips wrap" }, places.map((name) => el("button", { "aria-pressed": "true", "aria-label": `شيل ${name}`, onclick: () => setAlerts({ places: flip(places, name) }) }, `${name} ×`))),
+    picker,
+  );
+}
+
+function translationText() {
+  if (!translation.on) return "العناوين هتظهر بلغتها الأصلية.";
+  if (translation.state === "ready") return "شغالة على موبايلك من غير نت. الترجمة من Google Translate وممكن تغلط.";
+  if (translation.state === "downloading") return "بننزّل ملف الترجمة...";
+  if (translation.state === "failed") return "ملف الترجمة متحملش.";
+  return "مستنية واي فاي عشان تنزّل ملف الترجمة، حوالي 30 ميجا مرة واحدة.";
+}
+
+function renderMore() {
+  const root = $("#more");
+  const top = root.scrollTop;
+  const { alerts } = state;
+  const parts = [
+    el("h1", {}, "المزيد"),
+    app?.enableAlerts && setting("إشعارات الأخبار المهمة", "خبر واحد في الساعة بالكتير، ومن غير إزعاج بالليل. بيستهلك حوالي 10 ميجا نت في اليوم.", alerts.on, () => (alerts.on ? setAlerts({ on: false }) : askForAlerts())),
+    alerts.on && alertOptions(),
+    state.alertsBlocked && el("p", { class: "note" }, "الإشعارات مقفولة من إعدادات الموبايل. ", el("button", { class: "link", onclick: () => app.openNotificationSettings() }, "افتح الإعدادات")),
+    app?.startTranslator && setting("ترجمة الأخبار الإنجليزي", translationText(), translation.on, () => (setTranslation(!translation.on), render(), translate())),
+    app?.startTranslator && translation.on && ["waiting", "failed"].includes(translation.state) && el("button", { class: "wide second", onclick: translateNow }, "نزّل ملف الترجمة دلوقتي"),
+    setting("الوضع الليلي", "", isDark(), actions.theme),
+    el("a", { class: "source", href: "#sources" }, el("div", {}, el("div", { class: "name" }, "الأخبار دي جاية منين؟"), el("div", { class: "meta" }, `${state.feeds.length - state.off.length} مصدر شغالين من ${state.feeds.length}`)), icon("next")),
+    el(
+      "section",
+      { class: "legal" },
+      el("h2", {}, "الخصوصية"),
+      el("p", {}, "التطبيق مش بيطلب تسجيل، واختياراتك والأخبار المحفوظة على موبايلك بس، وبيتمسحوا مع التطبيق."),
+      el("p", {}, "الموبايل بيتصل بمواقع الأخبار مباشرة، فكل موقع بيشوف عنوان الإنترنت بتاعك زي أي زيارة عادية."),
+      el("p", {}, "الترجمة بتحصل على الموبايل والنصوص مش بتتبعت لحد، بس أداة الترجمة من جوجل بتبعتلها بيانات تشغيل زي نوع الموبايل وسرعة الأداء. لو فتحت المقال كله بالعربي، بيتفتح في موقع ترجمة جوجل."),
+      app?.versionName && el("p", {}, `النسخة ${app.versionName()}`),
+    ),
+  ];
+  root.replaceChildren(...parts.filter(Boolean));
+  root.scrollTop = top;
 }
 
 /* المصادر */
@@ -398,6 +601,7 @@ function health(feed) {
 function renderSources() {
   const top = $("#sources").scrollTop;
   $("#sources").replaceChildren(
+    el("button", { class: "round", "aria-label": "رجوع", onclick: () => (history.length > 1 ? history.back() : location.replace("#more")) }, icon("back")),
     el("h1", {}, "الأخبار دي جاية منين؟"),
     el(
       "div",
@@ -426,14 +630,6 @@ function renderSources() {
           );
         }),
     ]),
-    el(
-      "section",
-      { class: "legal" },
-      el("h2", {}, "الخصوصية"),
-      el("p", {}, "التطبيق مش بيطلب تسجيل ومش بيجمع بياناتك. اختياراتك وآخر الأخبار متخزنين على موبايلك بس، وبيتمسحوا مع التطبيق."),
-      el("p", {}, "الموبايل بيتصل بمواقع الأخبار مباشرة، فكل موقع بيشوف عنوان الإنترنت بتاعك زي أي زيارة عادية. وزرار الترجمة بيفتح ترجمة جوجل."),
-      window.AndroidApp?.versionName && el("p", {}, `النسخة ${window.AndroidApp.versionName()}`),
-    ),
   );
   $("#sources").scrollTop = top;
 }
@@ -448,13 +644,13 @@ function toggle(id, on) {
 
 /* التحديث: نسخة الرابط بس. لو مفيش نت أو الرابط وقع، التطبيق بيفتح عادي */
 async function checkUpdate() {
-  if (!window.AndroidApp?.versionCode) return;
+  if (!app?.versionCode) return;
   try {
     const res = await fetch("api/update", { cache: "no-store" });
     if (!res.ok) return;
     const latest = await res.json();
-    if (!(latest.code > window.AndroidApp.versionCode())) return;
-    $("#update-text").textContent = `لازم تنزّل النسخة ${latest.name} عشان تكمل. النسخة اللي عندك ${window.AndroidApp.versionName()}.`;
+    if (!(latest.code > app.versionCode())) return;
+    $("#update-text").textContent = `لازم تنزّل النسخة ${latest.name} عشان تكمل. النسخة اللي عندك ${app.versionName()}.`;
     $("#update").hidden = false;
     $("#views").inert = $("#tabs").inert = true;
     $("#update-go").focus();
@@ -467,17 +663,20 @@ async function checkUpdate() {
 function route() {
   const hash = location.hash.slice(1);
   if (hash.startsWith("story=")) return { view: "story", url: decodeURIComponent(hash.slice(6)) };
-  return { view: TABS[hash] ? hash : "globe" };
+  return { view: TABS[hash] || hash === "sources" ? hash : "globe" };
 }
 
 function render() {
   const { view, url } = route();
   document.body.dataset.view = view;
   $$(".view").forEach((v) => (v.hidden = v.id !== view));
-  $$("#tabs button").forEach((b) => (b.dataset.view === view ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  const tab = view === "sources" ? "more" : view;
+  $$("#tabs button").forEach((b) => (b.dataset.view === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   if (view === "globe") renderGlobe();
   else if (view === "cards") renderCards();
   else if (view === "list") renderList();
+  else if (view === "saved") renderSaved();
+  else if (view === "more") renderMore();
   else if (view === "sources") renderSources();
   else renderStory(url);
 }
@@ -489,6 +688,7 @@ function setTheme(theme) {
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const actions = {
   refresh: load,
+  listen,
   theme() {
     const theme = isDark() ? "light" : "dark";
     store.set("theme", theme);
@@ -514,6 +714,7 @@ systemDark.addEventListener("change", (e) => {
 });
 $$(".date").forEach((d) => (d.textContent = day.format(Date.now())));
 $$("[data-act]").forEach((b) => {
+  if (b.dataset.act === "listen" && !canSpeak) return b.remove();
   b.append(icon(b.dataset.act));
   b.addEventListener("click", actions[b.dataset.act]);
 });
@@ -528,14 +729,29 @@ $("#q").addEventListener("input", (e) => {
   state.query = e.target.value;
   renderList();
 });
+$("#player").append(
+  el("button", { class: "round", "data-play": "next", "aria-label": "الخبر اللي بعده", onclick: () => speak(speech.queue, speech.index + 1) }, icon("next")),
+  el("button", { class: "round", "aria-label": "وقّف القراءة", onclick: () => ((speech.error = ""), stopSpeaking()) }, icon("stop")),
+);
+$("#globe .invite").append(
+  el("p", {}, "تحب يوصلك إشعار بالأخبار المهمة؟"),
+  el("button", { onclick: askForAlerts }, "فعّل"),
+  el("button", { onclick: () => (store.set("invited", true), render()) }, "لأ"),
+);
+on("translation", () => {
+  if (route().view === "more" || route().view === "story") render();
+  translate();
+});
 addEventListener("hashchange", render);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   checkUpdate();
   if (Date.now() - state.at > 10 * 60e3) load();
 });
-$("#update-go").addEventListener("click", () => window.AndroidApp.downloadUpdate());
+$("#update-go").addEventListener("click", () => app.downloadUpdate());
 checkUpdate();
 
 state.feeds = await (await fetch("feeds.json")).json();
+if (state.alerts.on) app?.scheduleAlerts?.(true);
+startTranslation();
 load();

@@ -1,58 +1,64 @@
 package com.worldnews.app;
 
-import android.annotation.SuppressLint;
+import android.Manifest;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.util.Base64;
+import android.util.Log;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
-import android.webkit.WebSettings;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
-import org.json.JSONArray;
+import com.google.mlkit.common.model.DownloadConditions;
+import com.google.mlkit.nl.translate.TranslateLanguage;
+import com.google.mlkit.nl.translate.Translation;
+import com.google.mlkit.nl.translate.Translator;
+import com.google.mlkit.nl.translate.TranslatorOptions;
+
+import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
 
-/** بيعرض الواجهة اللي في public/ من جوه التطبيق، وبيجيب خلاصات الأخبار من مواقعها مباشرة. */
+/** الشاشة الوحيدة: بتعرض public/index.html، وبتديها اللي المتصفح ميقدرش عليه. */
 public class MainActivity extends Activity {
-    // نطاق محجوز من جوجل للملفات اللي جوه التطبيق، مبيطلعش على النت
-    private static final String HOST = "appassets.androidplatform.net";
+    static final String HASH = "hash";
+    static boolean visible;
 
-    private final Map<String, String> feeds = new HashMap<>();
+    private static final int ASK_ALERTS = 7;
+
     private WebView web;
+    private Speaker speaker;
+    private Translator translator;
 
     @Override
-    @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        readFeeds();
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.night));
-        WebSettings settings = web.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        new AppFiles(this) {
+            @Override
+            void openOutside(Uri uri) {
+                MainActivity.this.open(uri);
+            }
+        }.attach(web);
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
-        web.setWebViewClient(new Client());
+        speaker = new Speaker(this, (event, id) -> runOnUiThread(() -> spoken(event, id)));
         setContentView(insideSystemBars(web));
-        if (state == null || web.restoreState(state) == null) web.loadUrl("https://" + HOST + "/index.html");
+        if (state == null || web.restoreState(state) == null) {
+            web.loadUrl(AppFiles.ROOT + "index.html#" + hashOf(getIntent()));
+        }
     }
 
     /** من أندرويد 15 التطبيق بيترسم تحت شريط الحالة، فبنسيب مكانه ومكان الكيبورد. */
@@ -62,7 +68,7 @@ public class MainActivity extends Activity {
         frame.addView(content);
         if (Build.VERSION.SDK_INT >= 35) {
             frame.setOnApplyWindowInsetsListener((view, all) -> {
-                android.graphics.Insets edge = all.getInsets(
+                Insets edge = all.getInsets(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 view.setPadding(edge.left, edge.top, edge.right, edge.bottom);
                 return WindowInsets.CONSUMED;
@@ -71,10 +77,34 @@ public class MainActivity extends Activity {
         return frame;
     }
 
+    private static String hashOf(Intent intent) {
+        String hash = intent == null ? null : intent.getStringExtra(HASH);
+        return hash == null ? "" : hash;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        String hash = hashOf(intent);
+        if (!hash.isEmpty()) web.evaluateJavascript("location.hash=" + JSONObject.quote(hash), null);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         Updates.check(this);
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        super.onStop();
     }
 
     @Override
@@ -91,44 +121,113 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        speaker.close();
+        if (translator != null) translator.close();
         web.destroy();
         super.onDestroy();
     }
 
-    private void readFeeds() {
-        try (InputStream in = getAssets().open("feeds.json")) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
-            JSONArray list = new JSONArray(new String(out.toByteArray(), StandardCharsets.UTF_8));
-            for (int i = 0; i < list.length(); i++) {
-                JSONObject feed = list.getJSONObject(i);
-                feeds.put(feed.getString("id"), feed.getString("url"));
-            }
-        } catch (Exception e) {
-            throw new IllegalStateException("feeds.json", e);
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request == ASK_ALERTS) send("alerts", alertsAllowed());
+    }
+
+    private boolean alertsAllowed() {
+        return getSystemService(NotificationManager.class).areNotificationsEnabled();
+    }
+
+    /** بيبعت حدث للواجهة: appEvent(name, data) في native.js. */
+    private void send(String name, Object data) {
+        if (isDestroyed()) return;
+        String json = data instanceof String ? JSONObject.quote((String) data) : String.valueOf(data);
+        web.evaluateJavascript("window.appEvent&&appEvent(" + JSONObject.quote(name) + "," + json + ")", null);
+    }
+
+    private static JSONObject json(String key, Object value, String key2, Object value2) {
+        try {
+            return new JSONObject().put(key, value).put(key2, value2);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
         }
+    }
+
+    // الشاشة بتفضل منورة طول القراءة عشان أندرويد ميوقفش التطبيق في النص
+    private void spoken(String event, String id) {
+        if (event.equals("start")) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        send("speech", json("state", event, "id", id));
     }
 
     private void open(Uri uri) {
         String scheme = uri.getScheme();
         if (!"https".equals(scheme) && !"http".equals(scheme)) return;
+        start(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
+    }
+
+    private void start(Intent intent) {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
-        } catch (ActivityNotFoundException ignored) {
-            // مفيش متصفح على الموبايل
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            Log.w("MainActivity", "no app for " + intent.getAction());
+        }
+    }
+
+    private void startTranslator(boolean mobileData) {
+        if (translator == null) {
+            translator = Translation.getClient(new TranslatorOptions.Builder()
+                    .setSourceLanguage(TranslateLanguage.ENGLISH)
+                    .setTargetLanguage(TranslateLanguage.ARABIC)
+                    .build());
+        }
+        DownloadConditions.Builder conditions = new DownloadConditions.Builder();
+        if (!mobileData) conditions.requireWifi();
+        translator.downloadModelIfNeeded(conditions.build())
+                .addOnSuccessListener(done -> send("translator", "ready"))
+                .addOnFailureListener(e -> {
+                    Log.w("MainActivity", "translation model", e);
+                    send("translator", "failed");
+                });
+    }
+
+    private void translate(int id, String text) {
+        translator.translate(text)
+                .addOnSuccessListener(arabic -> send("translated", json("id", id, "text", arabic)))
+                .addOnFailureListener(e -> send("translated", json("id", id, "text", "")));
+    }
+
+    private void shareImage(String base64, String text) {
+        try {
+            Uri image = ShareProvider.save(this, Base64.decode(base64, Base64.DEFAULT));
+            Intent send = new Intent(Intent.ACTION_SEND)
+                    .setType("image/jpeg")
+                    .putExtra(Intent.EXTRA_STREAM, image)
+                    .putExtra(Intent.EXTRA_TEXT, text)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri(null, image));
+            start(Intent.createChooser(send, null));
+        } catch (IOException e) {
+            Log.w("MainActivity", "share image", e);
+        }
+    }
+
+    private void askForAlerts() {
+        boolean canAsk = Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+        if (canAsk) requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, ASK_ALERTS);
+        else send("alerts", alertsAllowed());
+    }
+
+    private void notificationSettings() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            start(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        } else {
+            start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
         }
     }
 
     private class Bridge {
-        @JavascriptInterface
-        public void share(String title, String url) {
-            Intent send = new Intent(Intent.ACTION_SEND)
-                    .setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, title + "\n" + url);
-            runOnUiThread(() -> startActivity(Intent.createChooser(send, null)));
-        }
-
         @JavascriptInterface
         public int versionCode() {
             return BuildConfig.VERSION_CODE;
@@ -143,87 +242,56 @@ public class MainActivity extends Activity {
         public void downloadUpdate() {
             runOnUiThread(() -> open(Uri.parse(BuildConfig.DOWNLOAD_URL)));
         }
-    }
 
-    private class Client extends WebViewClient {
-        @Override
-        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-            if (HOST.equals(request.getUrl().getHost())) return false;
-            open(request.getUrl());
-            return true;
+        @JavascriptInterface
+        public void share(String title, String url) {
+            Intent send = new Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, title + "\n" + url);
+            runOnUiThread(() -> start(Intent.createChooser(send, null)));
         }
 
-        @Override
-        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            Uri uri = request.getUrl();
-            if (!HOST.equals(uri.getHost())) return null;
-            String path = uri.getPath() == null ? "" : uri.getPath().substring(1);
-            if (path.equals("api/feed")) {
-                String url = feeds.get(String.valueOf(uri.getQueryParameter("id")));
-                return url == null ? missing() : new WebResourceResponse("text/plain", null, new FeedStream(url));
-            }
-            if (path.equals("api/update")) {
-                String url = BuildConfig.UPDATE_URL;
-                return url.isEmpty() ? missing() : new WebResourceResponse("application/json", "utf-8", new FeedStream(url));
-            }
-            try {
-                return new WebResourceResponse(typeOf(path), "utf-8", getAssets().open(path));
-            } catch (IOException e) {
-                return missing();
-            }
+        @JavascriptInterface
+        public void shareImage(String base64, String text) {
+            runOnUiThread(() -> MainActivity.this.shareImage(base64, text));
         }
 
-        private WebResourceResponse missing() {
-            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
+        @JavascriptInterface
+        public void enableAlerts() {
+            runOnUiThread(MainActivity.this::askForAlerts);
         }
 
-        private String typeOf(String path) {
-            if (path.endsWith(".html")) return "text/html";
-            if (path.endsWith(".css")) return "text/css";
-            if (path.endsWith(".js")) return "text/javascript";
-            if (path.endsWith(".json")) return "application/json";
-            if (path.endsWith(".svg")) return "image/svg+xml";
-            if (path.endsWith(".ttf")) return "font/ttf";
-            return "application/octet-stream";
-        }
-    }
-
-    /** بيفتح الاتصال مع أول قراءة، عشان كل المصادر تتحمل مع بعض مش ورا بعض. */
-    private static class FeedStream extends InputStream {
-        private final String url;
-        private HttpURLConnection connection;
-        private InputStream in;
-
-        FeedStream(String url) {
-            this.url = url;
+        @JavascriptInterface
+        public void scheduleAlerts(boolean on) {
+            NewsJob.schedule(MainActivity.this, on);
         }
 
-        private InputStream source() throws IOException {
-            if (in == null) {
-                connection = (HttpURLConnection) new URL(url).openConnection();
-                connection.setConnectTimeout(10000);
-                connection.setReadTimeout(10000);
-                connection.setRequestProperty("User-Agent", "WorldNews/1.0 (RSS reader)");
-                if (connection.getResponseCode() != 200) throw new IOException("HTTP " + connection.getResponseCode());
-                in = connection.getInputStream();
-            }
-            return in;
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            runOnUiThread(MainActivity.this::notificationSettings);
         }
 
-        @Override
-        public int read() throws IOException {
-            return source().read();
+        @JavascriptInterface
+        public void startTranslator(boolean mobileData) {
+            runOnUiThread(() -> MainActivity.this.startTranslator(mobileData));
         }
 
-        @Override
-        public int read(byte[] buffer, int offset, int length) throws IOException {
-            return source().read(buffer, offset, length);
+        @JavascriptInterface
+        public void translate(int id, String text) {
+            runOnUiThread(() -> MainActivity.this.translate(id, text));
         }
 
-        @Override
-        public void close() throws IOException {
-            if (in != null) in.close();
-            if (connection != null) connection.disconnect();
+        @JavascriptInterface
+        public void speak(String lines) {
+            runOnUiThread(() -> speaker.speak(lines));
+        }
+
+        @JavascriptInterface
+        public void stopSpeaking() {
+            runOnUiThread(() -> {
+                speaker.stop();
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
         }
     }
 }

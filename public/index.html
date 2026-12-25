@@ -18,6 +18,7 @@
           <div><h1>أخبار العالم</h1><div class="date"></div></div>
           <div class="tools">
             <button class="round" data-act="search" aria-label="بحث"></button>
+            <button class="round" data-act="listen" aria-label="اسمع الأخبار"></button>
             <button class="round" data-act="refresh" aria-label="تحديث الأخبار"></button>
           </div>
         </header>
@@ -25,6 +26,7 @@
       <div class="sheet">
         <nav class="chips" aria-label="الأقسام"></nav>
         <p class="status" role="status"></p>
+        <div class="invite" hidden></div>
         <div class="rows"></div>
       </div>
     </section>
@@ -37,7 +39,7 @@
           <div><h1>أخبار العالم</h1><div class="date"></div></div>
           <div class="tools">
             <button class="round" data-act="search" aria-label="بحث"></button>
-            <button class="round" data-act="theme" aria-label="الوضع الليلي"></button>
+            <button class="round" data-act="listen" aria-label="اسمع الأخبار"></button>
             <button class="round" data-act="refresh" aria-label="تحديث الأخبار"></button>
           </div>
         </header>
@@ -55,14 +57,17 @@
     </section>
 
     <section id="story" class="view" hidden></section>
-    <section id="sources" class="view" hidden></section>
+    <section id="saved" class="view page" hidden></section>
+    <section id="more" class="view page" hidden></section>
+    <section id="sources" class="view page" hidden></section>
   </main>
+  <div id="player" hidden><p role="status"></p></div>
   <nav id="tabs" aria-label="طرق العرض"></nav>
   <section id="update" role="alertdialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-text" hidden>
     <img src="icon.svg" alt="" width="104" height="104">
     <h2 id="update-title">في تحديث جديد</h2>
     <p id="update-text"></p>
-    <button id="update-go">نزّل التحديث</button>
+    <button id="update-go">نزّل التحديث الآن</button>
     <p class="how">الملف هينزل من المتصفح. لما يخلص افتحه ودوس تثبيت، وهينزل فوق النسخة اللي عندك من غير ما تمسح حاجة.</p>
   </section>
   <script type="module" src="app.js"></script>

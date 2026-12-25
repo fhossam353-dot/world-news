@@ -40,7 +40,10 @@ svg.icon { width: 22px; height: 22px; display: block; fill: none; stroke: curren
 @keyframes spin { to { transform: rotate(-360deg); } }
 
 .chips { display: flex; gap: 6px; }
-.chips button { flex: 1 1 auto; min-height: 44px; padding: 0 10px; border-radius: 22px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.chips button { flex: 0 0 auto; min-height: 44px; padding: 0 10px; border-radius: 22px; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.sections { flex-shrink: 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.sections::-webkit-scrollbar { display: none; }
+.sections button { flex: 0 0 auto; padding: 0 16px; }
 .status { font-size: 14px; color: var(--mute); }
 .status:empty { display: none; }
 .meta { font-size: 13px; color: var(--mute); }
@@ -123,24 +126,24 @@ svg.icon { width: 22px; height: 22px; display: block; fill: none; stroke: curren
 .wide { flex: 1; min-height: 54px; display: grid; place-items: center; padding: 6px 12px; border-radius: 16px; background: var(--ink); color: var(--bg); font-weight: 600; text-align: center; line-height: 1.35; }
 .wide.second { background: var(--soft); color: var(--ink); }
 
-/* المصادر */
-#sources { padding: 18px 20px 24px; }
-#sources h1 { font-weight: 700; font-size: 24px; }
+/* المحفوظ والمزيد والمصادر */
+.page { padding: 18px 20px 24px; }
+.page h1 { font-weight: 700; font-size: 24px; }
 #sources h2 { font-size: 17px; margin: 26px 0 4px; }
 #sources .intro { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; line-height: 1.75; }
-#sources .source { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.page .source { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 #sources .source a { font-size: 13px; color: var(--link, #0b57bd); text-decoration: underline; text-underline-offset: 3px; }
 [data-theme="dark"] #sources .source a { --link: #8fbcff; }
-#sources .name { font-weight: 600; }
-#sources .legal { margin-top: 26px; font-size: 14px; line-height: 1.75; color: var(--mute); }
-#sources .legal h2 { margin: 0 0 4px; color: var(--ink); }
-#sources .legal p + p { margin-top: 8px; }
+.page .name { font-weight: 600; }
+.page .legal { margin-top: 26px; font-size: 14px; line-height: 1.75; color: var(--mute); }
+.page .legal h2 { margin: 0 0 4px; color: var(--ink); }
+.page .legal p + p { margin-top: 8px; }
 .switch { width: 52px; height: 44px; display: grid; place-items: center; }
 .switch::before { content: ""; width: 48px; height: 28px; border-radius: 14px; background: #8493a3 radial-gradient(circle, #fff 10px, transparent 10.5px) 10px 0 / 28px 28px no-repeat; background-position-x: 20px; }
 .switch[aria-checked="true"]::before { background-color: #0b6b5c; background-position-x: 0; }
 
 /* الشريط اللي تحت */
-#tabs { flex-shrink: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px 14px 10px; border-top: 1px solid var(--line); background: var(--bg); }
+#tabs { flex-shrink: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 8px 10px 10px; border-top: 1px solid var(--line); background: var(--bg); }
 #tabs button { height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 16px; color: var(--mute); font-size: 13px; font-weight: 600; }
 #tabs [aria-current] { background: var(--ink); color: var(--bg); }
 [data-view="globe"] #tabs { background: #0d1b2c; border-color: #1d3049; }
@@ -150,6 +153,33 @@ svg.icon { width: 22px; height: 22px; display: block; fill: none; stroke: curren
 [data-view="cards"] #tabs button { color: rgba(255, 255, 255, .8); }
 [data-view="cards"] #tabs [aria-current] { background: rgba(255, 255, 255, .18); color: #fff; }
 [data-view="story"] #tabs { display: none; }
+
+.page > .round { margin-bottom: 14px; background: var(--soft); color: var(--ink); }
+.page .rows { margin-top: 10px; }
+.page > .status { margin-top: 12px; font-size: 16px; line-height: 1.75; }
+.page a.source { min-height: 64px; }
+.options { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 16px; border-bottom: 1px solid var(--line); }
+.options .chips button { background: var(--soft); color: var(--ink); }
+.options .chips [aria-pressed="true"] { background: #0b6b5c; color: #fff; }
+.options .wrap { flex-wrap: wrap; }
+.options .wrap button { flex: 0 0 auto; padding: 0 16px; }
+.options select { height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink); font: inherit; }
+.note { font-size: 14px; line-height: 1.75; color: var(--mute); }
+.link { min-height: 32px; color: var(--link, #0b57bd); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+[data-theme="dark"] .link { --link: #8fbcff; }
+#more .wide { width: 100%; margin: 10px 0; }
+
+/* الدعوة للإشعارات، ونفس الخبر عند مصادر تانية، والقراءة بالصوت */
+.invite { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 8px 8px 8px 10px; border-radius: 16px; background: #182b42; font-size: 15px; line-height: 1.5; padding-inline-start: 16px; }
+.invite button { min-height: 44px; padding: 0 16px; border-radius: 12px; font-weight: 600; }
+.invite button:first-of-type { background: #ffc043; color: #050c16; }
+.compare a { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding: 14px 16px; border-radius: 16px; background: var(--soft); }
+.compare b { font-size: 14px; }
+.compare .said { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 15px; line-height: 1.65; color: var(--mute); }
+#story [aria-pressed="true"] svg { fill: currentColor; }
+#player { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 14px; padding-inline-start: 18px; background: #ffc043; color: #050c16; }
+#player p { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.5; }
+#player .round { background: #050c16; }
 
 /* شاشة التحديث */
 #update { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px; overflow-y: auto; background: #050c16; color: #e8eff7; text-align: center; }
