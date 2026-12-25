@@ -47,7 +47,12 @@ public class NewsJob extends JobService {
         if (MainActivity.visible) return false;
         params = started;
         web = new WebView(this);
-        new AppFiles(this).attach(web);
+        new AppFiles(this) {
+            @Override
+            void crashed() {
+                main.post(NewsJob.this::finish);
+            }
+        }.attach(web);
         web.addJavascriptInterface(new Bridge(), "AndroidJob");
         web.loadUrl(AppFiles.ROOT + "background.html");
         main.postDelayed(this::finish, LIMIT);

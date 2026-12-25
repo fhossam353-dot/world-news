@@ -7,7 +7,7 @@ import { related } from "./similar.js";
 import { DEFAULTS } from "./alerts.js";
 import { shareCard } from "./sharecard.js";
 import {
-  app, on, translation, startTranslation, setTranslation, translateAll, arabicTitle, titleOf, summaryOf, isTranslated,
+  app, on, translation, startTranslation, setTranslation, translateAll, translateFirst, arabicTitle, titleOf, summaryOf, isTranslated,
   canSpeak, speech, speak, stopSpeaking,
 } from "./native.js";
 
@@ -366,13 +366,22 @@ function renderStory(url) {
   const reopened = state.open?.url === url;
   if (!reopened) state.original = false;
   state.open = n;
+  if (!reopened && n.lang !== "ar" && translation.on) {
+    if (translation.state !== "ready") startTranslation();
+    translateFirst(n);
+    translate();
+  }
   const { name, tone } = CATEGORIES[n.cat];
   const same = others(n);
   const also = active(state.items).filter((x) => x.url !== n.url && x.cat === n.cat && !same.includes(x)).slice(0, 4);
   const isSaved = state.saved.some((x) => x.url === n.url);
   const translated = isTranslated(n) && !state.original;
   const english = n.lang !== "ar";
-  const translatedPage = `https://translate.google.com/translate?sl=en&tl=ar&u=${encodeURIComponent(n.url)}`;
+  // جوه التطبيق المقال بيتفتح في ArticleView، وعلى الويب في تبويب جديد
+  const read = (label, arabic, kind) =>
+    app?.openArticle
+      ? el("button", { class: kind, onclick: () => app.openArticle(n.url, english, arabic) }, label)
+      : el("a", { class: kind, href: arabic ? `https://translate.google.com/translate?sl=en&tl=ar&u=${encodeURIComponent(n.url)}` : n.url, target: "_blank", rel: "noopener noreferrer" }, label);
   const root = $("#story");
   const tool = (id, label, onclick, pressed) => el("button", { class: "round", "aria-label": label, "aria-pressed": pressed, onclick }, icon(id));
   root.replaceChildren(
@@ -399,8 +408,9 @@ function renderStory(url) {
     el(
       "div",
       { class: "body" },
+      english && !isTranslated(n) && translationNote(n),
       el("p", { class: "summary", dir: "auto" }, (translated ? summaryOf(n) : n.summary) || "المصدر مبعتش ملخص للخبر ده. افتحه من الزرار اللي تحت."),
-      english && translationNote(n),
+      english && isTranslated(n) && translationNote(n),
       same.length > 0 &&
         el(
           "section",
@@ -427,8 +437,8 @@ function renderStory(url) {
     el(
       "div",
       { class: "foot" },
-      english && el("a", { class: "wide", href: translatedPage, target: "_blank", rel: "noopener noreferrer" }, "اقرا المقال كله بالعربي"),
-      el("a", { class: english ? "wide second" : "wide", href: n.url, target: "_blank", rel: "noopener noreferrer" }, english ? "المقال الأصلي" : `اقرا الخبر من ${n.sourceName}`),
+      english && read("اقرا المقال كله بالعربي", true, "wide"),
+      read(english ? "المقال الأصلي" : "اقرا الخبر كامل", false, english ? "wide second" : "wide"),
     ),
   );
   if (!reopened) root.scrollTop = 0;
@@ -443,14 +453,11 @@ function translationNote(n) {
       el("button", { class: "link", onclick: () => ((state.original = !state.original), render()) }, state.original ? "ارجع للترجمة" : "شوف الأصل"),
     );
   }
-  if (!app?.startTranslator || translation.state === "ready") return null;
-  const busy = translation.state === "downloading";
-  return el(
-    "p",
-    { class: "note" },
-    busy ? "بننزّل ملف الترجمة..." : "الخبر ده لسه بالإنجليزي. ",
-    !busy && el("button", { class: "link", onclick: translateNow }, "ترجمه دلوقتي (هينزل حوالي 30 ميجا مرة واحدة)"),
-  );
+  if (!app?.startTranslator) return null;
+  if (!translation.on) return el("p", { class: "note box" }, "الترجمة مقفولة. ", el("button", { class: "link", onclick: translateNow }, "شغّلها"));
+  if (translation.state === "ready") return el("p", { class: "note box" }, "بنترجم الخبر للعربي...");
+  if (translation.state === "downloading") return el("p", { class: "note box" }, "بننزّل ملف الترجمة، حوالي 30 ميجا مرة واحدة. الخبر هيتترجم لوحده لما يخلص.");
+  return el("div", { class: "note box" }, el("p", {}, "الترجمة محتاجة ملف حوالي 30 ميجا بينزل مرة واحدة."), el("button", { class: "wide", onclick: translateNow }, "نزّله وترجم الخبر"));
 }
 
 function translateNow() {
@@ -581,7 +588,7 @@ function renderMore() {
       el("h2", {}, "الخصوصية"),
       el("p", {}, "التطبيق مش بيطلب تسجيل، واختياراتك والأخبار المحفوظة على موبايلك بس، وبيتمسحوا مع التطبيق."),
       el("p", {}, "الموبايل بيتصل بمواقع الأخبار مباشرة، فكل موقع بيشوف عنوان الإنترنت بتاعك زي أي زيارة عادية."),
-      el("p", {}, "الترجمة بتحصل على الموبايل والنصوص مش بتتبعت لحد، بس أداة الترجمة من جوجل بتبعتلها بيانات تشغيل زي نوع الموبايل وسرعة الأداء. لو فتحت المقال كله بالعربي، بيتفتح في موقع ترجمة جوجل."),
+      el("p", {}, "الترجمة بتحصل على الموبايل والنصوص مش بتتبعت لحد، بس أداة الترجمة من جوجل بتبعتلها بيانات تشغيل زي نوع الموبايل وسرعة الأداء. المقال الكامل بيتفتح من موقعه الأصلي جوه التطبيق، وبيتترجم على الموبايل."),
       app?.versionName && el("p", {}, `النسخة ${app.versionName()}`),
     ),
   ];

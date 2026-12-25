@@ -20,12 +20,6 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 
-import com.google.mlkit.common.model.DownloadConditions;
-import com.google.mlkit.nl.translate.TranslateLanguage;
-import com.google.mlkit.nl.translate.Translation;
-import com.google.mlkit.nl.translate.Translator;
-import com.google.mlkit.nl.translate.TranslatorOptions;
-
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -38,9 +32,11 @@ public class MainActivity extends Activity {
 
     private static final int ASK_ALERTS = 7;
 
+    private FrameLayout frame;
     private WebView web;
     private Speaker speaker;
-    private Translator translator;
+    private ArabicTranslator translator;
+    private ArticleView article;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -52,10 +48,17 @@ public class MainActivity extends Activity {
             void openOutside(Uri uri) {
                 MainActivity.this.open(uri);
             }
+
+            @Override
+            void crashed() {
+                recreate();
+            }
         }.attach(web);
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         speaker = new Speaker(this, (event, id) -> runOnUiThread(() -> spoken(event, id)));
-        setContentView(insideSystemBars(web));
+        translator = new ArabicTranslator();
+        frame = insideSystemBars(web);
+        setContentView(frame);
         if (state == null || web.restoreState(state) == null) {
             web.loadUrl(AppFiles.ROOT + "index.html#" + hashOf(getIntent()));
         }
@@ -86,6 +89,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String hash = hashOf(intent);
+        closeArticle();
         if (!hash.isEmpty()) web.evaluateJavascript("location.hash=" + JSONObject.quote(hash), null);
     }
 
@@ -115,14 +119,16 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
+        if (article != null) article.back();
+        else if (web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }
 
     @Override
     protected void onDestroy() {
+        closeArticle();
         speaker.close();
-        if (translator != null) translator.close();
+        translator.close();
         web.destroy();
         super.onDestroy();
     }
@@ -159,7 +165,7 @@ public class MainActivity extends Activity {
         send("speech", json("state", event, "id", id));
     }
 
-    private void open(Uri uri) {
+    void open(Uri uri) {
         String scheme = uri.getScheme();
         if (!"https".equals(scheme) && !"http".equals(scheme)) return;
         start(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
@@ -173,27 +179,19 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void startTranslator(boolean mobileData) {
-        if (translator == null) {
-            translator = Translation.getClient(new TranslatorOptions.Builder()
-                    .setSourceLanguage(TranslateLanguage.ENGLISH)
-                    .setTargetLanguage(TranslateLanguage.ARABIC)
-                    .build());
-        }
-        DownloadConditions.Builder conditions = new DownloadConditions.Builder();
-        if (!mobileData) conditions.requireWifi();
-        translator.downloadModelIfNeeded(conditions.build())
-                .addOnSuccessListener(done -> send("translator", "ready"))
-                .addOnFailureListener(e -> {
-                    Log.w("MainActivity", "translation model", e);
-                    send("translator", "failed");
-                });
+    private void openArticle(String url, boolean english, boolean arabic) {
+        closeArticle();
+        article = new ArticleView(this, translator, url, english, arabic, this::closeArticle);
+        frame.addView(article);
     }
 
-    private void translate(int id, String text) {
-        translator.translate(text)
-                .addOnSuccessListener(arabic -> send("translated", json("id", id, "text", arabic)))
-                .addOnFailureListener(e -> send("translated", json("id", id, "text", "")));
+    private void closeArticle() {
+        if (article == null) return;
+        frame.removeView(article);
+        article.close();
+        article = null;
+        // لو ملف الترجمة نزل من جوه المقال، الواجهة تعرف وتترجم الباقي
+        if (translator.isReady()) send("translator", "ready");
     }
 
     private void shareImage(String base64, String text) {
@@ -273,12 +271,19 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void startTranslator(boolean mobileData) {
-            runOnUiThread(() -> MainActivity.this.startTranslator(mobileData));
+            runOnUiThread(() -> translator.download(mobileData, ok -> send("translator", ok ? "ready" : "failed")));
         }
 
         @JavascriptInterface
         public void translate(int id, String text) {
-            runOnUiThread(() -> MainActivity.this.translate(id, text));
+            runOnUiThread(() -> translator.translate(text, arabic -> send("translated", json("id", id, "text", arabic))));
+        }
+
+        @JavascriptInterface
+        public void openArticle(String url, boolean english, boolean arabic) {
+            String scheme = Uri.parse(url).getScheme();
+            if (!"https".equals(scheme) && !"http".equals(scheme)) return;
+            runOnUiThread(() -> MainActivity.this.openArticle(url, english, arabic));
         }
 
         @JavascriptInterface

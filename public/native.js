@@ -47,16 +47,25 @@ export const summaryOf = (n) => (n.lang !== "ar" && textOf(n)?.[1]) || n.summary
 export const isTranslated = (n) => n.lang !== "ar" && Boolean(arabicTitle(n));
 
 let working = false;
+let first = null;
+const needs = (n) => n.lang !== "ar" && !texts[n.url];
+
 export async function translateAll(items, keep, onProgress) {
   if (working || translation.state !== "ready" || !translation.on) return;
   working = true;
+  const queue = items.filter(needs);
   let done = 0;
-  for (const n of items) {
-    if (n.lang === "ar" || texts[n.url]) continue;
+  while (first || queue.length) {
+    // الخبر المفتوح قدام المستخدم بيتترجم قبل الباقي
+    const urgent = first;
+    const n = urgent ?? queue.shift();
+    first = null;
+    if (!needs(n)) continue;
     const title = await ask(n.title);
     if (!title) continue;
     texts[n.url] = [title, n.summary ? (await ask(n.summary)) || "" : ""];
-    if (++done % 12 === 0) onProgress();
+    done++;
+    if (urgent || done % 12 === 0) onProgress();
   }
   working = false;
   if (!done) return;
@@ -65,6 +74,10 @@ export async function translateAll(items, keep, onProgress) {
   store.set("translations", texts);
   onProgress();
 }
+
+export const translateFirst = (n) => {
+  if (needs(n)) first = n;
+};
 
 /* القراءة بالصوت */
 export const canSpeak = Boolean(app?.speak || window.speechSynthesis);

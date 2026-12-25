@@ -2,6 +2,7 @@ package com.worldnews.app;
 
 import android.content.Context;
 import android.net.Uri;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -58,6 +59,15 @@ class AppFiles extends WebViewClient {
 
     /** الروابط الخارجية: الشاشة بتفتحها في المتصفح، والفحص اللي في الخلفية بيتجاهلها. */
     void openOutside(Uri uri) {}
+
+    /** أندرويد قفل محرك الصفحات عشان الذاكرة. */
+    void crashed() {}
+
+    @Override
+    public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+        crashed();
+        return true;
+    }
 
     @Override
     public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {

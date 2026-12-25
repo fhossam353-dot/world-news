@@ -122,8 +122,9 @@ svg.icon { width: 22px; height: 22px; display: block; fill: none; stroke: curren
 #story h2 { font-size: 16px; margin-bottom: 4px; }
 #story .also { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 #story .also:last-child { border: 0; }
+#story .foot > * { flex: 1 1 0; }
 #story .foot { position: sticky; bottom: 0; display: flex; gap: 10px; padding: 12px 20px 14px; border-top: 1px solid var(--line); background: var(--bg); }
-.wide { flex: 1; min-height: 54px; display: grid; place-items: center; padding: 6px 12px; border-radius: 16px; background: var(--ink); color: var(--bg); font-weight: 600; text-align: center; line-height: 1.35; }
+.wide { flex: 1 1 auto; min-height: 54px; display: grid; place-items: center; padding: 6px 12px; border-radius: 16px; background: var(--ink); color: var(--bg); font-weight: 600; text-align: center; line-height: 1.35; }
 .wide.second { background: var(--soft); color: var(--ink); }
 
 /* المحفوظ والمزيد والمصادر */
@@ -165,6 +166,7 @@ svg.icon { width: 22px; height: 22px; display: block; fill: none; stroke: curren
 .options .wrap button { flex: 0 0 auto; padding: 0 16px; }
 .options select { height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink); font: inherit; }
 .note { font-size: 14px; line-height: 1.75; color: var(--mute); }
+.box { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--soft); color: var(--ink); font-size: 15px; }
 .link { min-height: 32px; color: var(--link, #0b57bd); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 [data-theme="dark"] .link { --link: #8fbcff; }
 #more .wide { width: 100%; margin: 10px 0; }
