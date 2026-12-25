@@ -426,6 +426,14 @@ function renderSources() {
           );
         }),
     ]),
+    el(
+      "section",
+      { class: "legal" },
+      el("h2", {}, "الخصوصية"),
+      el("p", {}, "التطبيق مش بيطلب تسجيل ومش بيجمع بياناتك. اختياراتك وآخر الأخبار متخزنين على موبايلك بس، وبيتمسحوا مع التطبيق."),
+      el("p", {}, "الموبايل بيتصل بمواقع الأخبار مباشرة، فكل موقع بيشوف عنوان الإنترنت بتاعك زي أي زيارة عادية. وزرار الترجمة بيفتح ترجمة جوجل."),
+      window.AndroidApp?.versionName && el("p", {}, `النسخة ${window.AndroidApp.versionName()}`),
+    ),
   );
   $("#sources").scrollTop = top;
 }
@@ -436,6 +444,23 @@ function toggle(id, on) {
   renderSources();
   $(`#sources [aria-label="${state.feeds.find((f) => f.id === id).name}"]`)?.focus();
   if (!on) load();
+}
+
+/* التحديث: نسخة الرابط بس. لو مفيش نت أو الرابط وقع، التطبيق بيفتح عادي */
+async function checkUpdate() {
+  if (!window.AndroidApp?.versionCode) return;
+  try {
+    const res = await fetch("api/update", { cache: "no-store" });
+    if (!res.ok) return;
+    const latest = await res.json();
+    if (!(latest.code > window.AndroidApp.versionCode())) return;
+    $("#update-text").textContent = `لازم تنزّل النسخة ${latest.name} عشان تكمل. النسخة اللي عندك ${window.AndroidApp.versionName()}.`;
+    $("#update").hidden = false;
+    $("#views").inert = $("#tabs").inert = true;
+    $("#update-go").focus();
+  } catch {
+    /* هنجرب تاني المرة الجاية */
+  }
 }
 
 /* التنقل */
@@ -505,8 +530,12 @@ $("#q").addEventListener("input", (e) => {
 });
 addEventListener("hashchange", render);
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && Date.now() - state.at > 10 * 60e3) load();
+  if (document.hidden) return;
+  checkUpdate();
+  if (Date.now() - state.at > 10 * 60e3) load();
 });
+$("#update-go").addEventListener("click", () => window.AndroidApp.downloadUpdate());
+checkUpdate();
 
 state.feeds = await (await fetch("feeds.json")).json();
 load();

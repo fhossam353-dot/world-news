@@ -34,16 +34,28 @@ jobs:
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: "8.10.2"
-      - run: gradle -p android assembleRelease --no-daemon
+          gradle-version: "8.13"
+      - run: gradle -p android assembleDirectRelease bundlePlayRelease --no-daemon
       - name: Check the signing key
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk world-news.apk
+          cp android/app/build/outputs/apk/direct/release/app-direct-release.apk world-news.apk
+          cp android/app/build/outputs/bundle/playRelease/app-play-release.aab world-news-play.aab
           want=$(keytool -list -v -keystore android/app/app.keystore -storepass android | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
           got=$("$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs world-news.apk | sed -n 's/^.*certificate SHA-256 digest: //p' | head -1)
           echo "::notice title=signature::want=$want got=$got size=$(stat -c %s world-news.apk)"
           test "$want" = "$got"
+          keytool -printcert -jarfile world-news-play.aab | tr -d ':' | tr 'A-F' 'a-f' | grep -q "$want"
+          printf '{"code":%s,"name":"1.0.%s"}\n' "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_NUMBER" > version.json
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" world-news.apk --target "$GITHUB_SHA" --title "أخبار العالم 1.0.${{ github.run_number }}" --generate-notes --latest
+        run: gh release create "$TAG" world-news.apk world-news-play.aab --target "$GITHUB_SHA" --title "أخبار العالم 1.0.$GITHUB_RUN_NUMBER" --generate-notes --latest
+      - name: Update the fixed public link
+        env:
+          GH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning title=fixed link::PUBLISH_TOKEN is not set, so the public link was not updated"
+            exit 0
+          fi
+          gh release create "$TAG" world-news.apk version.json -R "$GITHUB_REPOSITORY_OWNER/world-news-app" --title "أخبار العالم 1.0.$GITHUB_RUN_NUMBER" --notes "نسخة أندرويد" --latest

@@ -2,12 +2,21 @@
 
 تطبيق أندرويد بالعربي بيجمع أخبار العالم من 24 مصدر، ويعرضها على كرة أرضية بتلف لمكان الخبر، أو كروت، أو قايمة.
 
-- [تنزيل آخر نسخة](https://github.com/fhossam353-dot/world-news/releases/latest)
+- الرابط الثابت للتنزيل: https://github.com/fhossam353-dot/world-news-app/releases/latest/download/world-news.apk
+- [كل النسخ](https://github.com/fhossam353-dot/world-news/releases)
 - [الأخبار جاية منين](SOURCES.md)
+- [النشر على جوجل بلاي](PLAY.md)
+- [سياسة الخصوصية](PRIVACY.md)
 
 ## البناء
 
-كل push على `main` بيشغل الاختبارات، ويبني نسخة أساسية (release)، وينشرها في Releases باسم `world-news.apk`.
+كل push على `main` بيشغل الاختبارات، ويبني نسخة أساسية (release)، وينشرها في Releases: `world-news.apk` للرابط و`world-news-play.aab` لجوجل بلاي.
+
+## التحديث
+
+نسخة الرابط بتقرا `version.json` من مستودع `world-news-app` العام كل ما تتفتح، ولو في رقم أحدث بتظهر شاشة تحديث إجباري. المستودع العام فيه ملفات التنزيل بس، والكود والمفتاح هنا.
+
+البناء بينشر هناك بنفسه لو السر `PUBLISH_TOKEN` موجود في Settings > Secrets > Actions: توكن fine-grained على `world-news-app` بس، بصلاحية Contents: Read and write.
 
 كل النسخ متوقعة بنفس المفتاح `android/app/app.keystore`، فالتحديث بينزل فوق القديم. لو المفتاح اتغير أو اتمسح، التحديث مش هينزل غير بعد مسح التطبيق. كلمة سره مكتوبة في `android/app/build.gradle`، فخلي المستودع Private.
 

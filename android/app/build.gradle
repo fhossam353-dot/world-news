@@ -4,11 +4,11 @@ def build = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
 
 android {
     namespace "com.worldnews.app"
-    compileSdk 35
+    compileSdk 36
     defaultConfig {
         applicationId "com.worldnews.app"
         minSdk 24
-        targetSdk 34
+        targetSdk 36
         versionCode build
         versionName "1.0.$build"
     }
@@ -25,10 +25,31 @@ android {
         debug { signingConfig signingConfigs.app }
         release { signingConfig signingConfigs.app }
     }
+    // direct: نسخة الرابط، بتشوف التحديث من الرابط الثابت
+    // play: نسخة جوجل بلاي، التحديث من المتجر بس لأن قواعده بتمنع غير كده
+    def link = "https://github.com/fhossam353-dot/world-news-app/releases/latest/download"
+    buildFeatures { buildConfig true }
+    flavorDimensions = ["store"]
+    productFlavors {
+        direct {
+            dimension "store"
+            buildConfigField "String", "UPDATE_URL", "\"$link/version.json\""
+            buildConfigField "String", "DOWNLOAD_URL", "\"$link/world-news.apk\""
+        }
+        play {
+            dimension "store"
+            buildConfigField "String", "UPDATE_URL", "\"\""
+            buildConfigField "String", "DOWNLOAD_URL", "\"\""
+        }
+    }
     // الواجهة واحدة للموبايل والويب
     sourceSets { main { assets.srcDirs = ["../../public"] } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    playImplementation "com.google.android.play:app-update:2.1.0"
 }

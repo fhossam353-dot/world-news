@@ -5,13 +5,16 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -48,8 +51,30 @@ public class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         web.setWebViewClient(new Client());
-        setContentView(web);
+        setContentView(insideSystemBars(web));
         if (state == null || web.restoreState(state) == null) web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    /** من أندرويد 15 التطبيق بيترسم تحت شريط الحالة، فبنسيب مكانه ومكان الكيبورد. */
+    private FrameLayout insideSystemBars(WebView content) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(getColor(R.color.night));
+        frame.addView(content);
+        if (Build.VERSION.SDK_INT >= 35) {
+            frame.setOnApplyWindowInsetsListener((view, all) -> {
+                android.graphics.Insets edge = all.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(edge.left, edge.top, edge.right, edge.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        return frame;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Updates.check(this);
     }
 
     @Override
@@ -103,6 +128,21 @@ public class MainActivity extends Activity {
                     .putExtra(Intent.EXTRA_TEXT, title + "\n" + url);
             runOnUiThread(() -> startActivity(Intent.createChooser(send, null)));
         }
+
+        @JavascriptInterface
+        public int versionCode() {
+            return BuildConfig.VERSION_CODE;
+        }
+
+        @JavascriptInterface
+        public String versionName() {
+            return BuildConfig.VERSION_NAME;
+        }
+
+        @JavascriptInterface
+        public void downloadUpdate() {
+            runOnUiThread(() -> open(Uri.parse(BuildConfig.DOWNLOAD_URL)));
+        }
     }
 
     private class Client extends WebViewClient {
@@ -121,6 +161,10 @@ public class MainActivity extends Activity {
             if (path.equals("api/feed")) {
                 String url = feeds.get(String.valueOf(uri.getQueryParameter("id")));
                 return url == null ? missing() : new WebResourceResponse("text/plain", null, new FeedStream(url));
+            }
+            if (path.equals("api/update")) {
+                String url = BuildConfig.UPDATE_URL;
+                return url.isEmpty() ? missing() : new WebResourceResponse("application/json", "utf-8", new FeedStream(url));
             }
             try {
                 return new WebResourceResponse(typeOf(path), "utf-8", getAssets().open(path));

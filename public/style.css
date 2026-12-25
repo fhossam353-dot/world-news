@@ -132,6 +132,9 @@ svg.icon { width: 22px; height: 22px; display: block; fill: none; stroke: curren
 #sources .source a { font-size: 13px; color: var(--link, #0b57bd); text-decoration: underline; text-underline-offset: 3px; }
 [data-theme="dark"] #sources .source a { --link: #8fbcff; }
 #sources .name { font-weight: 600; }
+#sources .legal { margin-top: 26px; font-size: 14px; line-height: 1.75; color: var(--mute); }
+#sources .legal h2 { margin: 0 0 4px; color: var(--ink); }
+#sources .legal p + p { margin-top: 8px; }
 .switch { width: 52px; height: 44px; display: grid; place-items: center; }
 .switch::before { content: ""; width: 48px; height: 28px; border-radius: 14px; background: #8493a3 radial-gradient(circle, #fff 10px, transparent 10.5px) 10px 0 / 28px 28px no-repeat; background-position-x: 20px; }
 .switch[aria-checked="true"]::before { background-color: #0b6b5c; background-position-x: 0; }
@@ -147,6 +150,13 @@ svg.icon { width: 22px; height: 22px; display: block; fill: none; stroke: curren
 [data-view="cards"] #tabs button { color: rgba(255, 255, 255, .8); }
 [data-view="cards"] #tabs [aria-current] { background: rgba(255, 255, 255, .18); color: #fff; }
 [data-view="story"] #tabs { display: none; }
+
+/* شاشة التحديث */
+#update { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px; overflow-y: auto; background: #050c16; color: #e8eff7; text-align: center; }
+#update h2 { margin-top: 10px; font-weight: 700; font-size: 26px; }
+#update p { max-width: 320px; font-size: 17px; line-height: 1.75; text-wrap: balance; }
+#update .how { font-size: 14px; color: #a9bbcf; }
+#update button { width: 100%; max-width: 320px; min-height: 58px; margin-top: 10px; border-radius: 18px; background: #ffc043; color: #050c16; font-size: 18px; font-weight: 600; }
 
 @media (max-height: 640px) {
   #globe .sky { flex-basis: 40%; }
