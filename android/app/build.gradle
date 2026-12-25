@@ -10,6 +10,15 @@ android {
         versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
         versionName "0.1"
     }
+    // مفتاح ثابت للنسخ التجريبية بس (مش لـ Google Play) عشان التحديث ينزل فوق القديم
+    signingConfigs {
+        debug {
+            storeFile file("test.keystore")
+            storePassword "android"
+            keyAlias "testkey"
+            keyPassword "android"
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
