@@ -2,24 +2,62 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>أخبار العالم</title>
-  <link rel="stylesheet" href="/style.css">
-  <link rel="manifest" href="/manifest.json">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg">
 </head>
 <body>
-  <main>
-    <h1>أخبار العالم</h1>
-    <nav>
-      <button data-category="">الكل</button>
-      <button data-category="war">حروب</button>
-      <button data-category="economy">اقتصاد</button>
-      <button data-category="egypt">مصر</button>
-    </nav>
-    <form><input type="search" placeholder="دوّر في الأخبار..." aria-label="بحث"><button>دوّر</button></form>
-    <p id="status" role="status"></p>
-    <div id="list"></div>
+  <main id="views">
+    <section id="globe" class="view" hidden>
+      <div class="sky">
+        <canvas role="img" aria-label="كرة أرضية عليها أماكن الأخبار"></canvas>
+        <header class="bar">
+          <div><h1>أخبار العالم</h1><div class="date"></div></div>
+          <div class="tools">
+            <button class="round" data-act="search" aria-label="بحث"></button>
+            <button class="round" data-act="refresh" aria-label="تحديث الأخبار"></button>
+          </div>
+        </header>
+      </div>
+      <div class="sheet">
+        <nav class="chips" aria-label="الأقسام"></nav>
+        <p class="status" role="status"></p>
+        <div class="rows"></div>
+      </div>
+    </section>
+
+    <section id="cards" class="view" hidden></section>
+
+    <section id="list" class="view" hidden>
+      <div class="top">
+        <header class="bar">
+          <div><h1>أخبار العالم</h1><div class="date"></div></div>
+          <div class="tools">
+            <button class="round" data-act="search" aria-label="بحث"></button>
+            <button class="round" data-act="theme" aria-label="الوضع الليلي"></button>
+            <button class="round" data-act="refresh" aria-label="تحديث الأخبار"></button>
+          </div>
+        </header>
+        <form class="search" role="search" hidden>
+          <input type="search" id="q" placeholder="دوّر على خبر أو بلد أو مصدر" aria-label="بحث في الأخبار" autocomplete="off">
+        </form>
+        <div class="lead"></div>
+      </div>
+      <nav class="chips" aria-label="الأقسام"></nav>
+      <div class="body">
+        <h2></h2>
+        <p class="status" role="status"></p>
+        <div class="rows"></div>
+      </div>
+    </section>
+
+    <section id="story" class="view" hidden></section>
+    <section id="sources" class="view" hidden></section>
   </main>
-  <script src="/app.js"></script>
+  <nav id="tabs" aria-label="طرق العرض"></nav>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

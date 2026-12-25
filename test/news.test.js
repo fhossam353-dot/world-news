@@ -1,33 +1,73 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRss, filterNews, getNews } from "../lib/news.js";
+import { readFileSync } from "node:fs";
+import { parseFeed, merge, select, classify, decodeBytes } from "../public/news.js";
+import { sourcesDoc } from "../tools/sources-doc.js";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const feeds = JSON.parse(read("../public/feeds.json"));
+const feed = { id: "t", name: "تجربة", region: "world", lang: "ar" };
+const NOW = Date.parse("2026-12-25T10:00:00Z");
+const about = (title, extra = {}) => classify({ title, summary: "", source: "t", region: "world", ...extra });
 
 const XML = `<rss><channel>
-<item><title><![CDATA[هدنة جديدة &amp; مفاوضات]]></title><description>وقف إطلاق النار</description><link>https://example.com/1</link><pubDate>Fri, 25 Dec 2026 08:00:00 GMT</pubDate></item>
-<item><title>ارتفاع أسعار الذهب</title><description>&lt;p&gt;في الأسواق&lt;/p&gt;</description><link>https://example.com/2</link></item>
+<item><title><![CDATA[هدنة جديدة &amp; مفاوضات]]></title><description>&lt;p&gt;وقف&amp;nbsp;إطلاق النار&lt;/p&gt;</description><link>https://example.com/1</link><pubDate>Fri, 25 Dec 2026 08:00:00 GMT</pubDate></item>
+<item><title>خبر قديم</title><link>https://example.com/2</link><pubDate>Fri, 04 Dec 2026 08:00:00 GMT</pubDate></item>
+<item><title>من المستقبل</title><link>https://example.com/3</link><pubDate>Fri, 25 Dec 2026 12:00:00 GMT</pubDate></item>
 <item><title>رابط مش آمن</title><link>javascript:alert(1)</link></item>
 </channel></rss>`;
 
-test("parses items, decodes text and drops unsafe links", () => {
-  const items = parseRss(XML, "تجربة");
-  assert.equal(items.length, 2);
-  assert.equal(items[0].title, "هدنة جديدة & مفاوضات");
-  assert.equal(items[1].summary, "في الأسواق");
+test("reads items, cleans text, drops old and unsafe ones", () => {
+  const items = parseFeed(XML, feed, NOW);
+  assert.deepEqual(items.map((n) => n.title), ["هدنة جديدة & مفاوضات", "من المستقبل"]);
+  assert.equal(items[0].summary, "وقف إطلاق النار");
+  assert.equal(items[1].date, NOW);
 });
 
-test("filters by category and query", () => {
-  const items = parseRss(XML, "تجربة");
-  assert.equal(filterNews(items, "economy").length, 1);
-  assert.equal(filterNews(items, "war", "الذهب").length, 0);
+test("reads RDF items with dc:date", () => {
+  const xml = `<rdf:RDF><item rdf:about="x"><title>خبر</title><link>https://example.com/r</link><dc:date>2026-12-25T09:00:00Z</dc:date></item></rdf:RDF>`;
+  assert.equal(parseFeed(xml, feed, NOW)[0].date, Date.parse("2026-12-25T09:00:00Z"));
 });
 
-test("keeps working when one feed fails", async () => {
-  let calls = 0;
-  const fake = async () => {
-    if (calls++ === 0) return { ok: true, text: async () => XML };
-    throw new Error("down");
-  };
-  const { items, failed } = await getNews({}, fake);
-  assert.equal(items.length, 2);
-  assert.equal(failed.length, 1);
+test("finds the place", () => {
+  assert.equal(about("وزير الخارجية يصل للقاهرة").place.name, "القاهرة");
+  assert.equal(about("زلزال يضرب اليابان").place.name, "اليابان");
+  assert.equal(about("Talks open in Geneva").place.name, "سويسرا");
+  assert.equal(about("Trump signs new order").place.name, "واشنطن");
+  assert.equal(about("مواقيت الصلاة وموعد أذان المغرب").place, null);
+  assert.equal(about("مصرع شخص في حادث").place, null);
+  assert.equal(about("Tell us what you think").place, null);
+});
+
+test("sorts stories into sections", () => {
+  assert.deepEqual(about("غارات جديدة على المدينة").cats, ["war"]);
+  assert.equal(about("ارتفاع أسعار الذهب").cat, "economy");
+  assert.equal(about("Oil prices slide").cat, "economy");
+  assert.equal(about("هجوم الفريق في المباراة").cat, "world");
+  assert.deepEqual(about("قرار جديد", { region: "egypt" }).cats, ["egypt"]);
+  assert.deepEqual(about("Missile strike", { region: "us" }).cats, ["war", "us"]);
+});
+
+test("merges without repeats, newest first, and searches loosely", () => {
+  const items = parseFeed(XML, feed, NOW);
+  assert.equal(merge([items, items]).length, 2);
+  assert.equal(merge([items])[0].title, "من المستقبل");
+  assert.equal(select(items, "all", "هدنه").length, 1);
+  assert.equal(select(items, "war").length, 1);
+});
+
+test("honours the declared encoding", () => {
+  const head = Buffer.from('<?xml version="1.0" encoding="windows-1256"?>');
+  assert.ok(decodeBytes(new Uint8Array(Buffer.concat([head, Buffer.from([0xe3, 0xd5, 0xd1])])).buffer).endsWith("مصر"));
+});
+
+test("sources are complete, unique, secure and documented", () => {
+  assert.equal(new Set(feeds.map((f) => f.id)).size, feeds.length);
+  for (const f of feeds) {
+    assert.match(f.url, /^https:\/\//);
+    for (const key of ["name", "about", "site"]) assert.ok(f[key], `${f.id}.${key}`);
+    assert.ok(["us", "egypt", "world"].includes(f.region));
+    assert.ok(["ar", "en"].includes(f.lang));
+  }
+  assert.equal(read("../SOURCES.md"), sourcesDoc(feeds), "شغل: npm run docs");
 });

@@ -1,189 +1,185 @@
 package com.worldnews.app;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.Html;
-import android.util.Xml;
-import android.view.View;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.ListView;
-import android.widget.TextView;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
-import org.xmlpull.v1.XmlPullParser;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Date;
-import java.util.List;
-import java.util.Locale;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 
+/** بيعرض الواجهة اللي في public/ من جوه التطبيق، وبيجيب خلاصات الأخبار من مواقعها مباشرة. */
 public class MainActivity extends Activity {
-    // مصادر الأخبار (نفس اللي في lib/feeds.js)
-    private static final String[][] FEEDS = {
-        {"BBC عربي", "https://feeds.bbci.co.uk/arabic/rss.xml"},
-        {"فرانس 24", "https://www.france24.com/ar/rss"},
-    };
-    private static final String[] TABS = {"الكل", "حروب", "اقتصاد", "مصر"};
-    private static final String[][] WORDS = {
-        {},
-        {"حرب", "قصف", "غارة", "غارات", "هجوم", "جيش", "قتلى", "هدنة", "وقف إطلاق النار", "صاروخ", "مسيّرة", "مسيرة"},
-        {"اقتصاد", "أسعار", "الذهب", "النفط", "الدولار", "البنك", "تضخم", "أسواق", "البورصة", "استثمار", "الفائدة"},
-        {"مصر", "المصري", "القاهرة"},
-    };
+    // نطاق محجوز من جوجل للملفات اللي جوه التطبيق، مبيطلعش على النت
+    private static final String HOST = "appassets.androidplatform.net";
 
-    private static class News {
-        String title = "", summary = "", url = "", source = "";
-        long date;
-
-        @Override
-        public String toString() {
-            String when = date == 0 ? "" : " · " + new SimpleDateFormat("d/M HH:mm", Locale.US).format(new Date(date));
-            return title + "\n" + source + when;
-        }
-    }
-
-    private final List<News> all = new ArrayList<>();
-    private final List<News> shown = new ArrayList<>();
-    private ArrayAdapter<News> adapter;
-    private TextView status;
-    private Button refresh;
-    private int tab = 0;
-    private String problem = "";
+    private final Map<String, String> feeds = new HashMap<>();
+    private WebView web;
 
     @Override
+    @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        root.setFitsSystemWindows(true);
-
-        LinearLayout tabs = new LinearLayout(this);
-        for (int i = 0; i < TABS.length; i++) {
-            final int index = i;
-            Button b = new Button(this);
-            b.setText(TABS[i]);
-            b.setOnClickListener(v -> { tab = index; show(); });
-            tabs.addView(b, new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        refresh = new Button(this);
-        refresh.setText("تحديث");
-        refresh.setOnClickListener(v -> load());
-        status = new TextView(this);
-        status.setPadding(24, 8, 24, 8);
-
-        ListView list = new ListView(this);
-        adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, shown);
-        list.setAdapter(adapter);
-        list.setOnItemClickListener((parent, view, position, id) -> open(shown.get(position).url));
-
-        root.addView(tabs);
-        root.addView(refresh);
-        root.addView(status);
-        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        setContentView(root);
-        load();
+        readFeeds();
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.night));
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        web.addJavascriptInterface(new Bridge(), "AndroidApp");
+        web.setWebViewClient(new Client());
+        setContentView(web);
+        if (state == null || web.restoreState(state) == null) web.loadUrl("https://" + HOST + "/index.html");
     }
 
-    private void load() {
-        refresh.setEnabled(false);
-        status.setText("جاري التحميل...");
-        new Thread(() -> {
-            List<News> items = new ArrayList<>();
-            List<String> failed = new ArrayList<>();
-            for (String[] feed : FEEDS) {
-                try {
-                    items.addAll(fetch(feed[0], feed[1]));
-                } catch (Exception e) {
-                    failed.add(feed[0]);
-                }
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        web.saveState(state);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        web.destroy();
+        super.onDestroy();
+    }
+
+    private void readFeeds() {
+        try (InputStream in = getAssets().open("feeds.json")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            JSONArray list = new JSONArray(new String(out.toByteArray(), StandardCharsets.UTF_8));
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject feed = list.getJSONObject(i);
+                feeds.put(feed.getString("id"), feed.getString("url"));
             }
-            Collections.sort(items, (a, b) -> Long.compare(b.date, a.date));
-            runOnUiThread(() -> {
-                all.clear();
-                all.addAll(items);
-                problem = failed.isEmpty() ? "" : "تعذر تحميل: " + String.join("، ", failed);
-                refresh.setEnabled(true);
-                show();
-            });
-        }).start();
-    }
-
-    private void show() {
-        shown.clear();
-        for (News n : all) {
-            boolean match = WORDS[tab].length == 0;
-            for (String word : WORDS[tab]) {
-                if ((n.title + " " + n.summary).contains(word)) match = true;
-            }
-            if (match) shown.add(n);
-        }
-        adapter.notifyDataSetChanged();
-        if (!refresh.isEnabled()) return;
-        status.setText(!problem.isEmpty() ? problem : shown.isEmpty() ? "مفيش أخبار." : "");
-    }
-
-    private static List<News> fetch(String source, String address) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
-        connection.setConnectTimeout(8000);
-        connection.setReadTimeout(8000);
-        try (InputStream in = connection.getInputStream()) {
-            XmlPullParser xml = Xml.newPullParser();
-            xml.setInput(in, null);
-            List<News> items = new ArrayList<>();
-            News item = null;
-            for (int event = xml.next(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
-                String name = xml.getName();
-                if (event == XmlPullParser.START_TAG) {
-                    if ("item".equals(name)) {
-                        item = new News();
-                        item.source = source;
-                    } else if (item != null && "title".equals(name)) {
-                        item.title = clean(xml.nextText());
-                    } else if (item != null && "description".equals(name)) {
-                        item.summary = clean(xml.nextText());
-                    } else if (item != null && "link".equals(name)) {
-                        item.url = xml.nextText().trim();
-                    } else if (item != null && "pubDate".equals(name)) {
-                        item.date = parseDate(xml.nextText().trim());
-                    }
-                } else if (event == XmlPullParser.END_TAG && "item".equals(name) && item != null) {
-                    if (!item.title.isEmpty() && item.url.startsWith("http")) items.add(item);
-                    item = null;
-                }
-            }
-            return items;
-        } finally {
-            connection.disconnect();
-        }
-    }
-
-    private static String clean(String html) {
-        return Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString().trim();
-    }
-
-    private static long parseDate(String text) {
-        try {
-            return new SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US).parse(text).getTime();
         } catch (Exception e) {
-            return 0;
+            throw new IllegalStateException("feeds.json", e);
         }
     }
 
-    private void open(String url) {
+    private void open(Uri uri) {
+        String scheme = uri.getScheme();
+        if (!"https".equals(scheme) && !"http".equals(scheme)) return;
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (ActivityNotFoundException e) {
-            status.setText("مفيش متصفح يفتح الرابط.");
+            startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
+        } catch (ActivityNotFoundException ignored) {
+            // مفيش متصفح على الموبايل
+        }
+    }
+
+    private class Bridge {
+        @JavascriptInterface
+        public void share(String title, String url) {
+            Intent send = new Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, title + "\n" + url);
+            runOnUiThread(() -> startActivity(Intent.createChooser(send, null)));
+        }
+    }
+
+    private class Client extends WebViewClient {
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (HOST.equals(request.getUrl().getHost())) return false;
+            open(request.getUrl());
+            return true;
+        }
+
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri uri = request.getUrl();
+            if (!HOST.equals(uri.getHost())) return null;
+            String path = uri.getPath() == null ? "" : uri.getPath().substring(1);
+            if (path.equals("api/feed")) {
+                String url = feeds.get(String.valueOf(uri.getQueryParameter("id")));
+                return url == null ? missing() : new WebResourceResponse("text/plain", null, new FeedStream(url));
+            }
+            try {
+                return new WebResourceResponse(typeOf(path), "utf-8", getAssets().open(path));
+            } catch (IOException e) {
+                return missing();
+            }
+        }
+
+        private WebResourceResponse missing() {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
+        }
+
+        private String typeOf(String path) {
+            if (path.endsWith(".html")) return "text/html";
+            if (path.endsWith(".css")) return "text/css";
+            if (path.endsWith(".js")) return "text/javascript";
+            if (path.endsWith(".json")) return "application/json";
+            if (path.endsWith(".svg")) return "image/svg+xml";
+            if (path.endsWith(".ttf")) return "font/ttf";
+            return "application/octet-stream";
+        }
+    }
+
+    /** بيفتح الاتصال مع أول قراءة، عشان كل المصادر تتحمل مع بعض مش ورا بعض. */
+    private static class FeedStream extends InputStream {
+        private final String url;
+        private HttpURLConnection connection;
+        private InputStream in;
+
+        FeedStream(String url) {
+            this.url = url;
+        }
+
+        private InputStream source() throws IOException {
+            if (in == null) {
+                connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(10000);
+                connection.setRequestProperty("User-Agent", "WorldNews/1.0 (RSS reader)");
+                if (connection.getResponseCode() != 200) throw new IOException("HTTP " + connection.getResponseCode());
+                in = connection.getInputStream();
+            }
+            return in;
+        }
+
+        @Override
+        public int read() throws IOException {
+            return source().read();
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            return source().read(buffer, offset, length);
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (in != null) in.close();
+            if (connection != null) connection.disconnect();
         }
     }
 }

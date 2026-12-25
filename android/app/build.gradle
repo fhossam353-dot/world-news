@@ -1,5 +1,7 @@
 plugins { id "com.android.application" }
 
+def build = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
 android {
     namespace "com.worldnews.app"
     compileSdk 35
@@ -7,18 +9,24 @@ android {
         applicationId "com.worldnews.app"
         minSdk 24
         targetSdk 34
-        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
-        versionName "0.1"
+        versionCode build
+        versionName "1.0.$build"
     }
-    // مفتاح ثابت للنسخ التجريبية بس (مش لـ Google Play) عشان التحديث ينزل فوق القديم
+    // مفتاح واحد لكل النسخ، عشان كل تحديث ينزل فوق اللي قبله. متغيرهوش ومتمسحهوش.
     signingConfigs {
-        debug {
-            storeFile file("test.keystore")
+        app {
+            storeFile file("app.keystore")
             storePassword "android"
             keyAlias "testkey"
             keyPassword "android"
         }
     }
+    buildTypes {
+        debug { signingConfig signingConfigs.app }
+        release { signingConfig signingConfigs.app }
+    }
+    // الواجهة واحدة للموبايل والويب
+    sourceSets { main { assets.srcDirs = ["../../public"] } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

@@ -1,1 +1,1 @@
-{ "name": "أخبار العالم", "short_name": "الأخبار", "start_url": "/", "display": "standalone", "lang": "ar", "dir": "rtl", "background_color": "#ffffff", "theme_color": "#b3261e" }
+{ "name": "أخبار العالم", "short_name": "أخبار العالم", "start_url": "/", "display": "standalone", "lang": "ar", "dir": "rtl", "background_color": "#050c16", "theme_color": "#050c16", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
