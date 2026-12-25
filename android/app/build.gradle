@@ -13,21 +13,22 @@ android {
         versionName "1.0.$build"
     }
     // مفتاح واحد لكل النسخ، عشان كل تحديث ينزل فوق اللي قبله. متغيرهوش ومتمسحهوش.
+    // الملف مشفر، وكلمة سره في أسرار GitHub باسم KEY_PASSWORD ومش مكتوبة هنا.
+    def keyPass = System.getenv("KEY_PASSWORD")
     signingConfigs {
         app {
-            storeFile file("app.keystore")
-            storePassword "android"
-            keyAlias "testkey"
-            keyPassword "android"
+            storeFile file("release.keystore")
+            storePassword keyPass
+            keyAlias "world-news"
+            keyPassword keyPass
         }
     }
     buildTypes {
-        debug { signingConfig signingConfigs.app }
-        release { signingConfig signingConfigs.app }
+        release { signingConfig keyPass ? signingConfigs.app : null }
     }
     // direct: نسخة الرابط، بتشوف التحديث من الرابط الثابت
     // play: نسخة جوجل بلاي، التحديث من المتجر بس لأن قواعده بتمنع غير كده
-    def link = "https://github.com/fhossam353-dot/world-news-app/releases/latest/download"
+    def link = "https://github.com/fhossam353-dot/world-news/releases/latest/download"
     buildFeatures { buildConfig true }
     flavorDimensions = ["store"]
     productFlavors {

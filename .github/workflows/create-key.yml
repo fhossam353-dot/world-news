@@ -1,0 +1,31 @@
+name: Create signing key
+# بيتشغل مرة واحدة بس. المفتاح بيتعمل هنا ومشفر بكلمة السر، فمحدش بيشوفه.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Create the key
+        env:
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          file=android/app/release.keystore
+          if [ -e "$file" ]; then
+            echo "::error::The key already exists. A new one would break updates for everyone who installed the app."
+            exit 1
+          fi
+          if [ "${#KEY_PASSWORD}" -lt 20 ]; then
+            echo "::error::KEY_PASSWORD must be at least 20 characters, because the encrypted key is public."
+            exit 1
+          fi
+          keytool -genkeypair -keystore "$file" -storetype PKCS12 -storepass:env KEY_PASSWORD \
+            -alias world-news -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=World News"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$file"
+          git commit -m "Add the encrypted signing key"
+          git push
