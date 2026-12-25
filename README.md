@@ -35,6 +35,8 @@
 | `public/places.js` | كل دول العالم وكلمات البحث بتاعتها، والدول العربية والأوروبية |
 | `public/similar.js` | معرفة نفس الخبر عند أكتر من مصدر |
 | `public/alerts.js`, `public/background.js` | اختيار خبر الإشعار والتطبيق مقفول |
+| `public/globe.js`, `public/land.js` | الكرة والزوم ونقط اليابسة |
+| `public/heat.js` | أخبار الحروب لآخر 7 أيام لخريطة الحروب |
 | `public/topics.js` | المواضيع اللي المستخدم بيتابعها |
 | `public/rates.js`, `public/rates.json` | أسعار الدولار والدهب |
 | `public/widget.js` | بيانات ويدجت الشاشة الرئيسية |

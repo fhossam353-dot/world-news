@@ -4,7 +4,8 @@ import { SCENES } from "./scenes.js";
 import { PLACES } from "./places.js";
 import { store } from "./store.js";
 import { related } from "./similar.js";
-import { DEFAULTS, BRIEF, pickBrief, dayKey } from "./alerts.js";
+import { DEFAULTS, BRIEF, pickBrief, dayKey, isWanted } from "./alerts.js";
+import { keepWar } from "./heat.js";
 import { topicTest, collect } from "./topics.js";
 import { loadRates } from "./rates.js";
 import { widgetData } from "./widget.js";
@@ -22,6 +23,10 @@ const ICONS = {
   refresh: "M20 11a8 8 0 1 0-2.300 6.300M20 4v7h-7",
   theme: "M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z",
   share: "M12 15V3M8 7l4-4l4 4M5 12v8h14v-8",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
+  expand: "M4 10V4h6M20 14v6h-6M4 4l6 6M20 20l-6-6",
+  shrink: "M10 4v6H4M14 20v-6h6M10 10L4 4M14 14l6 6",
   back: "M5 12h14M13 6l6 6l-6 6",
   next: "M19 12H5M11 6l-6 6l6 6",
   globe: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18",
@@ -40,7 +45,8 @@ const PAGES = "https://github.com/fhossam353-dot/world-news/blob/main/";
 const CONTACT_PAGE = `${PAGES}CONTACT.md`;
 const PRIVACY_PAGE = `${PAGES}PRIVACY.md`;
 const EMAIL = "hf698859@gmail.com";
-const FILTERS = ["all", "war", "economy", "egypt", "arab", "europe", "us", "world"];
+const SECTIONS = ["war", "economy", "egypt", "arab", "europe", "us", "world"];
+const FAMOUS = ["السعودية", "الإمارات", "غزة", "السودان", "ليبيا", "سوريا", "تركيا", "روسيا", "أوكرانيا", "إيران"];
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -88,6 +94,8 @@ const state = {
   topics: store.get("topics", []),
   topicNews: store.get("topicNews", {}),
   rates: [],
+  warNews: store.get("warNews", []),
+  welcomed: store.get("welcomed", false),
   size: store.get("size", 1),
 };
 
@@ -108,13 +116,22 @@ const origin = (n) => join(n.place?.name, n.sourceName);
 const storyLink = (n) => `#story=${encodeURIComponent(n.url)}`;
 const others = (n) => related(n, active(state.items), arabicTitle);
 const findStory = (url) =>
-  [state.items, state.saved, Object.values(state.topicNews), store.get("alertLog", {}).stories ?? [], store.get("briefToday", {}).items ?? [], store.get("news", {}).items ?? []]
+  [state.items, state.saved, Object.values(state.topicNews), state.warNews, store.get("alertLog", {}).stories ?? [], store.get("briefToday", {}).items ?? [], store.get("news", {}).items ?? []]
     .flat(2)
     .find((n) => n.url === url) ?? (state.open?.url === url ? state.open : null);
 const active = (items) => items.filter((n) => !state.off.includes(n.source));
 // أول خبر ظاهر بيبقى عربي لو فيه واحد من أحدث الأخبار
 const headline = (items) => items.slice(0, 15).find(arabicTitle) ?? items[0];
+const hasChoices = () => state.alerts.topics.length + state.alerts.places.length + state.topics.length > 0;
+const filters = () => [...(hasChoices() ? ["mine"] : []), "all", ...SECTIONS];
+
+function mine() {
+  const follows = state.topics.map(topicTest).map((test) => (n) => test(n, arabicText(n)));
+  return active(state.items).filter((n) => isWanted(n, state.alerts, follows));
+}
+
 function visible(query = "") {
+  if (state.cat === "mine" && !query) return mine();
   const all = active(state.items);
   const found = select(all, state.cat, query);
   if (!query) return found;
@@ -165,6 +182,8 @@ async function load() {
   console.info(`news: ${state.items.length} items, ${feeds.filter((f) => state.health[f.id] > 0).length}/${feeds.length} sources`);
   if (items.length) {
     followTopics();
+    state.warNews = keepWar(active(state.items), state.warNews);
+    store.set("warNews", state.warNews);
     app?.setWidget?.(JSON.stringify(widgetData([headline(active(state.items)), ...active(state.items).filter(arabicTitle)].filter((n, i, all) => n && all.indexOf(n) === i), titleOf, CATEGORIES)));
   }
   render();
@@ -182,6 +201,7 @@ function statusText(count) {
   if (state.loading && !state.items.length) return `بنجيب الأخبار من ${state.feeds.length - state.off.length} مصدر...`;
   if (state.failed && state.items.length) return `مفيش اتصال. دي آخر أخبار محفوظة، الساعة ${when(state.at)}.`;
   if (state.failed) return "معرفناش نجيب الأخبار. اتأكد من النت ودوس تحديث.";
+  if (!count && state.cat === "mine") return "مفيش أخبار من اختياراتك دلوقتي. زود اختيارات من المزيد، أو بص على قسم الكل.";
   if (!count) return state.query ? "مفيش خبر بالكلمة دي." : "مفيش أخبار في القسم ده دلوقتي.";
   return "";
 }
@@ -203,7 +223,7 @@ function chips(root, colored) {
     else if (chip.right > box.right) root.scrollLeft += chip.right - box.right + 24;
   });
   root.replaceChildren(
-    ...FILTERS.map((id) =>
+    ...filters().map((id) =>
       el(
         "button",
         {
@@ -223,12 +243,35 @@ function chips(root, colored) {
 
 /* الكرة الأرضية */
 const globe = new Globe($("#globe canvas"), (name) => {
-  const story = visible().find((n) => n.place?.name === name);
+  const story = onGlobe().find((n) => n.place?.name === name);
   if (!story) return;
   state.picked = story.url;
   renderGlobe();
   $("#globe .picked")?.scrollIntoView({ block: "nearest" });
 });
+globe.onZoom = (zoom, max) => {
+  $("#globe").classList.toggle("near", zoom > 1.1);
+  $("#globe [data-zoom=in]").disabled = zoom >= max;
+  $("#globe [data-zoom=out]").disabled = zoom <= 1;
+};
+
+// خريطة الحروب بتجمع آخر 7 أيام، وباقي الأقسام أخبارها الحالية
+const onGlobe = () => (state.cat === "war" ? merge([visible(), state.warNews.filter((n) => !state.off.includes(n.source))]) : visible());
+
+function hotPlaces(spots) {
+  const box = $("#globe .heat");
+  box.hidden = state.cat !== "war" || !spots.length;
+  if (box.hidden) return;
+  const top = [...spots].sort((a, b) => b.count - a.count).slice(0, 8);
+  box.replaceChildren(
+    el("p", { class: "meta" }, "الأماكن الأكتر ذكراً في أخبار الحروب، آخر 7 أيام"),
+    el(
+      "ol",
+      {},
+      top.map((s) => el("li", {}, el("button", { "aria-pressed": String(s.name === globe.selected), onclick: () => globe.onPick(s.name) }, s.name, el("b", {}, String(s.count))))),
+    ),
+  );
+}
 
 function spotsOf(items) {
   const spots = new Map();
@@ -242,13 +285,12 @@ function spotsOf(items) {
 }
 
 function renderGlobe() {
-  const all = visible();
+  const all = onGlobe();
   const lead = headline(all.filter((n) => n.place)) ?? all[0];
   const picked = all.find((n) => n.url === state.picked) ?? lead;
   const items = [...new Set([lead, ...all.slice(0, 80), picked])].filter(Boolean);
   chips($("#globe .chips"));
   $("#globe .status").textContent = statusText(items.length);
-  $("#globe .invite").hidden = !(app?.enableAlerts && items.length && !state.alerts.on && !store.get("invited", false));
   $("#globe .rows").replaceChildren(
     ...items.map((n) => {
       const color = CATEGORIES[n.cat].bright;
@@ -276,9 +318,10 @@ function renderGlobe() {
       );
     }),
   );
-  const spots = spotsOf(all);
+  const spots = spotsOf(all).map((s) => (state.cat === "war" ? { ...s, heat: true } : s));
   if (JSON.stringify(spots) !== JSON.stringify(globe.spots)) globe.setSpots(spots);
   if (globe.selected !== (picked?.place?.name ?? null)) globe.focus(picked?.place?.name ?? null);
+  hotPlaces(spots);
 }
 
 /* الكروت */
@@ -296,7 +339,7 @@ function renderCards() {
   const items = visible();
   const i = Math.max(0, items.findIndex((n) => n.url === state.card));
   const n = items[i];
-  const scene = SCENES[n?.cat ?? (state.cat === "all" ? "world" : state.cat)];
+  const scene = SCENES[n?.cat ?? state.cat] ?? SCENES.world;
   document.body.style.setProperty("--ground", scene.ground);
   root.style.background = scene.ground;
   const art = el("div", { class: scene.top === "#ffffff" ? "art shade" : "art", style: `color:${scene.top}` });
@@ -673,12 +716,10 @@ function setBrief(change) {
 }
 
 function askFor(what) {
-  store.set("invited", true);
   state.asking = what;
   state.alertsBlocked = false;
   app.enableAlerts();
 }
-const askForAlerts = () => askFor("alerts");
 on("alerts", (allowed) => {
   state.alertsBlocked = !allowed;
   (state.asking === "brief" ? setBrief : setAlerts)({ on: allowed });
@@ -705,23 +746,63 @@ const setting = (title, text, on, onclick) =>
     el("button", { class: "switch", role: "switch", "aria-checked": String(on), "aria-label": title, onclick }),
   );
 
-function alertOptions() {
+/* الترحيب واختيارات المستخدم: نفسها بتعمل قسم "ليك" وبتحدد الإشعارات */
+const hello = new Globe($("#welcome canvas"), () => {});
+
+function choices() {
   const { topics, places } = state.alerts;
   const flip = (list, x) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
+  const flipPlace = (name) => {
+    setAlerts({ places: flip(places, name) });
+    hello.focus(state.alerts.places.includes(name) ? name : null);
+  };
   const picker = el(
     "select",
     { "aria-label": "ضيف بلد" },
-    el("option", { value: "" }, "ضيف بلد أو مدينة..."),
+    el("option", { value: "" }, "بلد أو مدينة تانية..."),
     PLACES.map(([name]) => name).filter((name) => !places.includes(name)).sort((a, b) => a.localeCompare(b, "ar")).map((name) => el("option", { value: name }, name)),
   );
-  picker.addEventListener("change", () => picker.value && setAlerts({ places: [...places, picker.value] }));
-  return el(
-    "div",
-    { class: "options" },
-    el("div", { class: "chips wrap" }, FILTERS.slice(1).map((id) => el("button", { "aria-pressed": String(topics.includes(id)), onclick: () => setAlerts({ topics: flip(topics, id) }) }, CATEGORIES[id].name))),
-    places.length > 0 && el("div", { class: "chips wrap" }, places.map((name) => el("button", { "aria-pressed": "true", "aria-label": `شيل ${name}`, onclick: () => setAlerts({ places: flip(places, name) }) }, `${name} ×`))),
+  picker.addEventListener("change", () => picker.value && flipPlace(picker.value));
+  const chip = (name, on, onclick) => el("button", { "aria-pressed": String(on), onclick }, name);
+  return [
+    el("h2", {}, "إيه اللي يهمك؟"),
+    el("div", { class: "chips wrap" }, SECTIONS.map((id) => chip(CATEGORIES[id].name, topics.includes(id), () => setAlerts({ topics: flip(topics, id) })))),
+    el("h2", {}, "بلاد عاوز تتابعها"),
+    el("div", { class: "chips wrap" }, [...new Set([...FAMOUS, ...places])].map((name) => chip(name, places.includes(name), () => flipPlace(name)))),
     picker,
+  ];
+}
+
+function renderWelcome() {
+  const root = $("#welcome");
+  const top = root.scrollTop;
+  const { alerts, brief, welcomed } = state;
+  $("#welcome .choices").replaceChildren(
+    el("h1", {}, welcomed ? "اختياراتك" : "أهلاً بيك في أخبار العالم"),
+    el("p", { class: "status" }, "اختار اللي يهمك، وهتلاقي أخباره في قسم \"ليك\". وتقدر تغيّره في أي وقت من المزيد."),
+    ...choices(),
+    ...(app?.enableAlerts && !welcomed
+      ? [
+          el("h2", {}, "عاوزنا نبعتلك؟"),
+          setting("الأخبار المهمة من اختياراتك", "خبر واحد في الساعة بالكتير، ومن غير إزعاج بالليل.", alerts.on, () => (alerts.on ? setAlerts({ on: false }) : askFor("alerts"))),
+          setting("موجز الصبح", "إشعار واحد كل يوم بأهم 5 أخبار.", brief.on, () => (brief.on ? setBrief({ on: false }) : askFor("brief"))),
+        ]
+      : []),
+    el("button", { class: "wide start", onclick: start }, welcomed ? "تمام" : "ابدأ"),
   );
+  hello.setSpots(PLACES.filter(([name]) => alerts.places.includes(name)).map(([name, lon, lat]) => ({ name, lon, lat, cat: "mine", count: 1 })));
+  root.scrollTop = top;
+}
+
+function start() {
+  const first = !state.welcomed;
+  state.welcomed = true;
+  store.set("welcomed", true);
+  state.cat = hasChoices() ? "mine" : "all";
+  chipScroll = 0;
+  state.picked = state.card = null;
+  location.replace("#globe");
+  if (first) render();
 }
 
 function translationText() {
@@ -738,8 +819,8 @@ function renderMore() {
   const { alerts } = state;
   const parts = [
     el("h1", {}, "المزيد"),
-    app?.enableAlerts && setting("إشعارات الأخبار المهمة", "خبر واحد في الساعة بالكتير، ومن غير إزعاج بالليل. بيستهلك حوالي 10 ميجا نت في اليوم.", alerts.on, () => (alerts.on ? setAlerts({ on: false }) : askForAlerts())),
-    alerts.on && alertOptions(),
+    el("a", { class: "source", href: "#welcome" }, el("div", {}, el("div", { class: "name" }, "اختياراتك"), el("div", { class: "meta" }, join(...alerts.topics.map((id) => CATEGORIES[id].name), ...alerts.places) || "لسه مخترتش حاجة")), icon("next")),
+    app?.enableAlerts && setting("إشعارات الأخبار المهمة", "من اختياراتك، خبر واحد في الساعة بالكتير، ومن غير إزعاج بالليل. بيستهلك حوالي 10 ميجا نت في اليوم.", alerts.on, () => (alerts.on ? setAlerts({ on: false }) : askFor("alerts"))),
     state.alertsBlocked && el("p", { class: "note" }, "الإشعارات مقفولة من إعدادات الموبايل. ", el("button", { class: "link", onclick: () => app.openNotificationSettings() }, "افتح الإعدادات")),
     app?.enableAlerts && setting("موجز الصبح", "إشعار واحد كل يوم بأهم 5 أخبار، وبيوصل خلال نص ساعة تقريباً من المعاد.", state.brief.on, () => (state.brief.on ? setBrief({ on: false }) : askFor("brief"))),
     state.brief.on && app?.enableAlerts && briefHour(),
@@ -847,6 +928,7 @@ async function checkUpdate() {
 function route() {
   const hash = location.hash.slice(1);
   if (hash.startsWith("story=")) return { view: "story", url: decodeURIComponent(hash.slice(6)) };
+  if (!state.welcomed || hash === "welcome") return { view: "welcome" };
   if (hash.startsWith("topic=")) return { view: "topicpage", topic: decodeURIComponent(hash.slice(6)) };
   if (hash === "brief" || hash === "brief=listen") return { view: "brief", listenNow: hash !== "brief" };
   return { view: TABS[hash] || hash === "sources" ? hash : "globe" };
@@ -855,8 +937,9 @@ function route() {
 function render() {
   const { view, url, topic, listenNow } = route();
   document.body.dataset.view = view;
+  $("#tabs").hidden = !state.welcomed;
   $$(".view").forEach((v) => (v.hidden = v.id !== view));
-  const tab = { sources: "more", brief: "more", topicpage: "saved" }[view] ?? view;
+  const tab = { sources: "more", brief: "more", welcome: "more", topicpage: "saved" }[view] ?? view;
   $$("#tabs button").forEach((b) => (b.dataset.view === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   if (view === "globe") renderGlobe();
   else if (view === "cards") renderCards();
@@ -864,6 +947,7 @@ function render() {
   else if (view === "saved") renderSaved();
   else if (view === "more") renderMore();
   else if (view === "topicpage") renderTopic(topic);
+  else if (view === "welcome") renderWelcome();
   else if (view === "brief") renderBrief(listenNow);
   else if (view === "sources") renderSources();
   else renderStory(url);
@@ -923,11 +1007,18 @@ $("#player").append(
   el("button", { class: "round", "data-play": "next", "aria-label": "الخبر اللي بعده", onclick: () => speak(speech.queue, speech.index + 1) }, icon("next")),
   el("button", { class: "round", "aria-label": "وقّف القراءة", onclick: () => ((speech.error = ""), stopSpeaking()) }, icon("stop")),
 );
-$("#globe .invite").append(
-  el("p", {}, "تحب يوصلك إشعار بالأخبار المهمة؟"),
-  el("button", { onclick: askForAlerts }, "فعّل"),
-  el("button", { onclick: () => (store.set("invited", true), render()) }, "لأ"),
+const zoomButton = (id, name, label, onclick) => el("button", { class: "round", "data-zoom": id, "aria-label": label, onclick }, icon(name));
+$("#globe .zoom").append(
+  zoomButton("full", "expand", "كبّر الخريطة", (e) => {
+    const full = $("#globe").classList.toggle("full");
+    e.currentTarget.replaceChildren(icon(full ? "shrink" : "expand"));
+    e.currentTarget.setAttribute("aria-label", full ? "صغّر الخريطة" : "كبّر الخريطة");
+    requestAnimationFrame(() => globe.focus(globe.selected));
+  }),
+  zoomButton("in", "plus", "قرّب", () => globe.zoomBy(1.7)),
+  zoomButton("out", "minus", "بعّد", () => globe.zoomBy(1 / 1.7)),
 );
+globe.setZoom(1);
 on("translation", () => {
   if (route().view === "more" || route().view === "story") render();
   translate();
@@ -940,6 +1031,8 @@ document.addEventListener("visibilitychange", () => {
 });
 $("#update-go").addEventListener("click", () => app.downloadUpdate());
 checkUpdate();
+
+if (state.welcomed && hasChoices()) state.cat = "mine";
 
 state.feeds = await (await fetch("feeds.json")).json();
 schedule();

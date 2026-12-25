@@ -1,6 +1,7 @@
 import { PLACES, ARAB, EUROPE } from "./places.js";
 
 export const CATEGORIES = {
+  mine: { name: "ليك", heading: "أخبار من اختياراتك", tone: "#0a5c70", bright: "#7fd8ea" },
   all: { name: "الكل", heading: "آخر التحديثات", tone: "#0c1a2b", bright: "#c9d7e6" },
   war: { name: "حروب", heading: "آخر أخبار الحروب", tone: "#b5301a", bright: "#ff7557" },
   economy: { name: "اقتصاد", heading: "آخر أخبار الاقتصاد", tone: "#0b57bd", bright: "#63a8ff" },

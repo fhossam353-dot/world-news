@@ -6,7 +6,7 @@ export const DEFAULTS = { on: false, topics: ["war", "economy", "egypt"], places
 
 const HOUR = 36e5;
 const isUrgent = (n) => /(?<!\p{L})(عاجل|breaking)(?!\p{L})/u.test(norm(n.title));
-const isWanted = (n, prefs, follows) => n.cats.some((c) => prefs.topics.includes(c)) || prefs.places.includes(n.place?.name) || follows.some((test) => test(n));
+export const isWanted = (n, prefs, follows) => n.cats.some((c) => prefs.topics.includes(c)) || prefs.places.includes(n.place?.name) || follows.some((test) => test(n));
 
 // خبر واحد في المرة: جديد، في اختيارات المستخدم، ومكتوب عليه عاجل أو نشره أكتر من مصدر
 export function pickAlert(items, prefs, log, now = Date.now(), followed = []) {

@@ -2,6 +2,7 @@
 import { CATEGORIES, parseFeed, merge, decodeBytes } from "./news.js";
 import { pickAlert, remember, pickBrief, briefDue, dayKey, DEFAULTS, BRIEF } from "./alerts.js";
 import { collect } from "./topics.js";
+import { keepWar } from "./heat.js";
 import { widgetData } from "./widget.js";
 import { store } from "./store.js";
 
@@ -62,6 +63,7 @@ async function checkNews() {
   const last = store.get("news", { at: 0, items: [] });
   store.set("news", { at: last.at, items: merge([items, last.items]).slice(0, 400) });
   store.set("topicNews", collect(topics, items, store.get("topicNews", {})));
+  store.set("warNews", keepWar(items, store.get("warNews", [])));
   if (job.hasWidget()) job.setWidget(JSON.stringify(widgetData(items, (n) => n.title, CATEGORIES)));
   if (briefDue(brief, store.get("briefToday", {}).day) && sendBrief(items)) return;
   sendAlert(items, prefs, topics);

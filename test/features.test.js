@@ -4,6 +4,7 @@ import { classify } from "../public/news.js";
 import { related } from "../public/similar.js";
 import { pickAlert, remember, pickBrief, briefDue, dayKey } from "../public/alerts.js";
 import { topicTest, collect } from "../public/topics.js";
+import { keepWar } from "../public/heat.js";
 import { table } from "../public/rates.js";
 
 const NOW = new Date(2026, 11, 25, 12, 0).getTime();
@@ -99,4 +100,12 @@ test("turns world prices into pounds per gram", () => {
   assert.deepEqual(rows, { الدولار: 50, "دهب 24": 5000, "دهب 21": 4375, "دهب 18": 3750, الأوقية: 3110 });
   assert.equal(table({ usd: 50, gold: null }).length, 1);
   assert.equal(table({ usd: null, gold: 3000 }).length, 0);
+});
+
+test("the war map keeps a week of placed war news once each", () => {
+  const fresh = story("a", "قصف على ميناء في اليمن");
+  const older = story("b", "غارات على ميناء في اليمن", { date: NOW - 6 * 864e5 });
+  const gone = story("b", "هجوم في اليمن", { date: NOW - 8 * 864e5 });
+  const kept = keepWar([fresh, story("a", "قصف على مدينة"), story("a", "أسعار الذهب في مصر")], [older, gone, fresh], NOW);
+  assert.deepEqual(kept.map((n) => n.url), [fresh.url, older.url]);
 });
