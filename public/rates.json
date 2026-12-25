@@ -1,0 +1,4 @@
+{
+  "usd": "https://open.er-api.com/v6/latest/USD",
+  "gold": "https://xaus.com/api/v1/spot?compact=1"
+}

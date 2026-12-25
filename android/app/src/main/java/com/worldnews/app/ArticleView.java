@@ -50,7 +50,8 @@ class ArticleView extends LinearLayout {
     private boolean arabic;
     private boolean asking;
 
-    ArticleView(Activity activity, ArabicTranslator translator, String url, boolean english, boolean arabic, Runnable onClose) {
+    ArticleView(Activity activity, ArabicTranslator translator, String url, boolean english, boolean arabic,
+            int textSize, Runnable onClose) {
         super(activity);
         this.activity = activity;
         this.translator = translator;
@@ -88,6 +89,7 @@ class ArticleView extends LinearLayout {
 
         web = new WebView(activity);
         setUpWeb();
+        web.getSettings().setTextZoom(textSize);
         addView(web, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
         web.loadUrl(secure(url));
         showState();

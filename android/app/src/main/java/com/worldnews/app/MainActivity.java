@@ -167,6 +167,7 @@ public class MainActivity extends Activity {
 
     void open(Uri uri) {
         String scheme = uri.getScheme();
+        if ("mailto".equals(scheme)) start(new Intent(Intent.ACTION_SENDTO, uri));
         if (!"https".equals(scheme) && !"http".equals(scheme)) return;
         start(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
     }
@@ -179,9 +180,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void openArticle(String url, boolean english, boolean arabic) {
+    private void openArticle(String url, boolean english, boolean arabic, int textSize) {
         closeArticle();
-        article = new ArticleView(this, translator, url, english, arabic, this::closeArticle);
+        article = new ArticleView(this, translator, url, english, arabic, textSize, this::closeArticle);
         frame.addView(article);
     }
 
@@ -265,6 +266,21 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setWidget(String json) {
+            NewsWidget.save(MainActivity.this, json);
+        }
+
+        @JavascriptInterface
+        public boolean canPinWidget() {
+            return NewsWidget.canPin(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void pinWidget() {
+            runOnUiThread(() -> NewsWidget.pin(MainActivity.this));
+        }
+
+        @JavascriptInterface
         public void openNotificationSettings() {
             runOnUiThread(MainActivity.this::notificationSettings);
         }
@@ -280,10 +296,10 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void openArticle(String url, boolean english, boolean arabic) {
+        public void openArticle(String url, boolean english, boolean arabic, int textSize) {
             String scheme = Uri.parse(url).getScheme();
             if (!"https".equals(scheme) && !"http".equals(scheme)) return;
-            runOnUiThread(() -> MainActivity.this.openArticle(url, english, arabic));
+            runOnUiThread(() -> MainActivity.this.openArticle(url, english, arabic, textSize));
         }
 
         @JavascriptInterface

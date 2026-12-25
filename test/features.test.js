@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classify } from "../public/news.js";
 import { related } from "../public/similar.js";
-import { pickAlert, remember } from "../public/alerts.js";
+import { pickAlert, remember, pickBrief, briefDue, dayKey } from "../public/alerts.js";
+import { topicTest, collect } from "../public/topics.js";
+import { table } from "../public/rates.js";
 
 const NOW = new Date(2026, 11, 25, 12, 0).getTime();
 let n = 0;
@@ -46,4 +48,55 @@ test("stays quiet when off, at night, too soon, or already told", () => {
   assert.equal(pickAlert([urgent], prefs, {}, new Date(2026, 11, 25, 12, 10).setHours(3)), null);
   assert.equal(pickAlert([story("b", "عاجل: هجوم آخر")], prefs, log, NOW + 6e5), null);
   assert.equal(pickAlert([urgent, story("b", "قصف على مدينة حدودية كبيرة عاجل")], prefs, log, later), null);
+});
+
+test("alerts on followed topics too", () => {
+  const news = story("a", "عاجل: انخفاض منسوب نهر النيل");
+  assert.equal(pickAlert([news], { ...prefs, topics: [] }, {}, NOW), null);
+  assert.ok(pickAlert([news], { ...prefs, topics: [] }, {}, NOW, ["نهر النيل"]));
+});
+
+test("follows a topic through its spellings only", () => {
+  const test = (topic, title) => topicTest(topic)(story("a", title));
+  assert.ok(test("السودان", "مساعدات جديدة للسودان"));
+  assert.ok(test("السودان", "الحكومة السودانية تجتمع"));
+  assert.ok(test("الدهب", "أسعار الذهب ترتفع"));
+  assert.ok(test("سد النهضة", "مفاوضات سد النهضه تعود"));
+  assert.ok(!test("مصر", "مصرع شخصين في حادث"));
+  assert.ok(!test("سد النهضة", "افتتاح سد جديد"));
+  assert.ok(!test("  ", "أي خبر"));
+});
+
+test("keeps older topic news without repeats", () => {
+  const old = story("a", "خبر قديم عن السودان", { date: NOW - 10 * 864e5 });
+  const gone = story("a", "خبر أقدم عن السودان", { date: NOW - 40 * 864e5 });
+  const fresh = story("b", "خبر جديد عن السودان");
+  const kept = collect(["السودان"], [fresh, old, story("c", "خبر عن المغرب")], { السودان: [old, gone], محذوف: [old] }, undefined, NOW);
+  assert.deepEqual(kept, { السودان: [fresh, old] });
+});
+
+test("the brief takes the widest stories once each", () => {
+  const wide = [story("a", "زلزال قوي يضرب شمال اليابان فجرا"), story("b", "اليابان: زلزال قوي يضرب الشمال فجرا"), story("c", "زلزال قوي فجرا يضرب شمال اليابان")];
+  const rest = ["افتتاح متحف جديد", "بطولة الشطرنج تنطلق", "اكتشاف نوع نادر", "مهرجان السينما يبدأ", "قطار سريع يدخل الخدمة"].map((t, i) => story("abcab"[i], t, { date: NOW - i * 36e5 }));
+  const brief = pickBrief([...rest, ...wide], undefined, NOW);
+  assert.equal(brief.length, 5);
+  assert.ok(wide.includes(brief[0]));
+  assert.equal(brief.filter((x) => wide.includes(x)).length, 1);
+});
+
+test("the brief goes out once a day after its hour", () => {
+  const at = (h) => new Date(2026, 11, 25, h, 10).getTime();
+  const on = { on: true, hour: 8 };
+  assert.ok(!briefDue(on, undefined, at(7)));
+  assert.ok(briefDue(on, undefined, at(8)));
+  assert.ok(!briefDue(on, undefined, at(14)));
+  assert.ok(!briefDue(on, dayKey(at(8)), at(9)));
+  assert.ok(!briefDue({ on: false, hour: 8 }, undefined, at(9)));
+});
+
+test("turns world prices into pounds per gram", () => {
+  const rows = Object.fromEntries(table({ usd: 50, gold: 3110.34768 }).map(([name, value]) => [name, Math.round(value)]));
+  assert.deepEqual(rows, { الدولار: 50, "دهب 24": 5000, "دهب 21": 4375, "دهب 18": 3750, الأوقية: 3110 });
+  assert.equal(table({ usd: 50, gold: null }).length, 1);
+  assert.equal(table({ usd: null, gold: 3000 }).length, 0);
 });

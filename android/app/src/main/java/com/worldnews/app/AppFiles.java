@@ -10,6 +10,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
@@ -20,6 +21,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 
 /** بيقدم ملفات public/ لأي WebView في التطبيق، وبيجيب خلاصات الأخبار من مواقعها مباشرة. */
@@ -30,20 +32,32 @@ class AppFiles extends WebViewClient {
 
     private final Context context;
     private final Map<String, String> feeds = new HashMap<>();
+    private final Map<String, String> rates = new HashMap<>();
 
     AppFiles(Context context) {
         this.context = context;
-        try (InputStream in = context.getAssets().open("feeds.json")) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
-            JSONArray list = new JSONArray(new String(out.toByteArray(), StandardCharsets.UTF_8));
+        try {
+            JSONArray list = new JSONArray(read("feeds.json"));
             for (int i = 0; i < list.length(); i++) {
                 JSONObject feed = list.getJSONObject(i);
                 feeds.put(feed.getString("id"), feed.getString("url"));
             }
-        } catch (Exception e) {
-            throw new IllegalStateException("feeds.json", e);
+            JSONObject links = new JSONObject(read("rates.json"));
+            for (Iterator<String> ids = links.keys(); ids.hasNext(); ) {
+                String id = ids.next();
+                rates.put(id, links.getString(id));
+            }
+        } catch (IOException | JSONException e) {
+            throw new IllegalStateException("links", e);
+        }
+    }
+
+    private String read(String file) throws IOException {
+        try (InputStream in = context.getAssets().open(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
     }
 
@@ -84,6 +98,10 @@ class AppFiles extends WebViewClient {
         if (path.equals("api/feed")) {
             String url = feeds.get(String.valueOf(uri.getQueryParameter("id")));
             return url == null ? missing() : new WebResourceResponse("text/plain", null, new WebStream(url));
+        }
+        if (path.equals("api/rates")) {
+            String url = rates.get(String.valueOf(uri.getQueryParameter("id")));
+            return url == null ? missing() : new WebResourceResponse("application/json", "utf-8", new WebStream(url));
         }
         if (path.equals("api/update")) {
             String url = BuildConfig.UPDATE_URL;

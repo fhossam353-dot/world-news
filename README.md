@@ -6,6 +6,7 @@
 - [كل النسخ](https://github.com/fhossam353-dot/world-news/releases)
 - [الأخبار جاية منين](SOURCES.md)
 - [النشر على جوجل بلاي](PLAY.md)
+- [تواصل معانا](CONTACT.md)
 - [سياسة الخصوصية](PRIVACY.md)
 
 ## البناء
@@ -34,6 +35,9 @@
 | `public/places.js` | كل دول العالم وكلمات البحث بتاعتها، والدول العربية والأوروبية |
 | `public/similar.js` | معرفة نفس الخبر عند أكتر من مصدر |
 | `public/alerts.js`, `public/background.js` | اختيار خبر الإشعار والتطبيق مقفول |
+| `public/topics.js` | المواضيع اللي المستخدم بيتابعها |
+| `public/rates.js`, `public/rates.json` | أسعار الدولار والدهب |
+| `public/widget.js` | بيانات ويدجت الشاشة الرئيسية |
 | `public/native.js` | الترجمة والصوت والكلام مع أندرويد |
 | `android/` | تطبيق أندرويد |
 | `api/feed.js`, `server.js` | نسخة الويب |

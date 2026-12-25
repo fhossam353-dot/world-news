@@ -11,6 +11,7 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -28,9 +29,17 @@ public class NewsJob extends JobService {
     private WebView web;
     private JobParameters params;
 
-    static void schedule(Context context, boolean on) {
+    /** المستخدم فتح أو قفل الإشعارات أو الموجز. */
+    static void schedule(Context context, boolean alerts) {
+        context.getSharedPreferences("job", MODE_PRIVATE).edit().putBoolean("alerts", alerts).apply();
+        refresh(context);
+    }
+
+    /** الفحص بيشتغل بس لو في إشعارات أو ويدجت محتاجينه. */
+    static void refresh(Context context) {
         JobScheduler jobs = context.getSystemService(JobScheduler.class);
-        if (!on) {
+        boolean alerts = context.getSharedPreferences("job", MODE_PRIVATE).getBoolean("alerts", false);
+        if (!alerts && !NewsWidget.placed(context)) {
             jobs.cancel(ID);
         } else if (jobs.getPendingJob(ID) == null) {
             jobs.schedule(new JobInfo.Builder(ID, new ComponentName(context, NewsJob.class))
@@ -84,8 +93,18 @@ public class NewsJob extends JobService {
         }
 
         @JavascriptInterface
-        public void notify(String tag, String title, String text, String hash) {
-            NewsJob.this.show(tag, title, text, hash);
+        public void notify(String tag, String title, String text, String hash, String action, String actionHash) {
+            NewsJob.this.show(tag, title, text, hash, action, actionHash);
+        }
+
+        @JavascriptInterface
+        public boolean hasWidget() {
+            return NewsWidget.placed(NewsJob.this);
+        }
+
+        @JavascriptInterface
+        public void setWidget(String json) {
+            NewsWidget.save(NewsJob.this, json);
         }
 
         @JavascriptInterface
@@ -94,7 +113,13 @@ public class NewsJob extends JobService {
         }
     }
 
-    private void show(String tag, String title, String text, String hash) {
+    private PendingIntent open(String tag, String hash) {
+        Intent intent = new Intent(this, MainActivity.class).putExtra(MainActivity.HASH, hash);
+        return PendingIntent.getActivity(
+                this, tag.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private void show(String tag, String title, String text, String hash, String action, String actionHash) {
         NotificationManager notices = getSystemService(NotificationManager.class);
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= 26) {
@@ -104,16 +129,17 @@ public class NewsJob extends JobService {
         } else {
             builder = new Notification.Builder(this);
         }
-        Intent open = new Intent(this, MainActivity.class).putExtra(MainActivity.HASH, hash);
-        PendingIntent tap = PendingIntent.getActivity(
-                this, tag.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        if (!action.isEmpty()) {
+            builder.addAction(new Notification.Action.Builder(
+                    Icon.createWithResource(this, R.drawable.ic_notice), action, open(tag + "-action", actionHash)).build());
+        }
         notices.notify(tag, ID, builder
                 .setSmallIcon(R.drawable.ic_notice)
                 .setColor(0xFF0B57BD)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().setBigContentTitle(title).bigText(text))
-                .setContentIntent(tap)
+                .setContentIntent(open(tag, hash))
                 .setAutoCancel(true)
                 .build());
     }

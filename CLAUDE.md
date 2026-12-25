@@ -10,6 +10,10 @@
 - الترجمة على الموبايل بـ ML Kit (`MainActivity` و`native.js`)، ولازم تفضل مكتوب إنها من Google Translate.
 - المقال الكامل بيتفتح جوه التطبيق في `ArticleView` من موقعه الأصلي، و`article.js` بيترجمه في مكانه. صاحب المشروع مش عاوز أي حاجة تفتح موقع جوجل. ممنوع أي JavascriptInterface في الصفحة دي لأنها من بره.
 - الإشعارات: `NewsJob` بيفتح `background.html` كل نص ساعة، والاختيار في `alerts.js`. بيستخدم المصادر اللي عليها `"alerts": true` بس عشان استهلاك النت.
+- `background.js` كمان بيبعت موجز الصبح (`pickBrief`) وبيحدث الويدجت (`NewsWidget`، وبياناته من `widget.js`). `NewsJob.refresh` بيشغل الفحص لو في إشعارات أو موجز أو ويدجت.
+- المواضيع في `topics.js`، والأسعار في `rates.js` و`rates.json`. اسم مصدري الأسعار لازم يفضل ظاهر لأنه شرطهم.
+- حجم الخط متغير `--t` في CSS، فأي مقاس خط جديد يتكتب `calc(Npx * var(--t))`.
+- إيميل التواصل hf698859@gmail.com، موجود في `app.js` و`CONTACT.md` و`PRIVACY.md`.
 - لما تضيف بيانات أو صلاحيات، حدّث `PRIVACY.md` ونص الخصوصية في `renderMore`.
 - المصادر في `public/feeds.json`. بعد أي تعديل فيها شغّل `npm run docs` عشان `SOURCES.md` يتحدث، والاختبارات بتتأكد من ده.
 - القسم والمكان بيتحددوا بالكلمات في `public/news.js` و`public/places.js`.
