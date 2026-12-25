@@ -1,0 +1,9 @@
+:root { color-scheme: light dark; }
+body { margin: 0; font: 16px/1.7 system-ui, Tahoma, sans-serif; }
+main { max-width: 640px; margin: auto; padding: 16px; }
+nav, form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+button, input { font: inherit; padding: 6px 14px; border-radius: 999px; border: 1px solid #8886; }
+button[aria-pressed="true"] { background: #b3261e; color: #fff; }
+input { flex: 1; min-width: 0; }
+article { border: 1px solid #8886; border-radius: 12px; padding: 12px; margin-top: 12px; }
+h2 { font-size: 1.05rem; margin: 0; }
