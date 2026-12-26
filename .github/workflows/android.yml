@@ -73,8 +73,18 @@ jobs:
           for so in /tmp/apk/lib/arm64-v8a/*.so; do
             echo "::notice title=16 KB::$(basename "$so") $(readelf -lW "$so" | awk '$1=="LOAD"{print $NF}' | sort -u | tr '\n' ' ')"
           done
+      - name: Pack everything Google Play asks for
+        if: steps.key.outputs.ready
+        run: |
+          mkdir -p kit/1-app kit/2-images kit/3-text
+          cp world-news-play.aab kit/1-app/
+          cp store/*.png store/screens/*.png kit/2-images/
+          cp store/text/[1-9]*.txt kit/3-text/
+          cp store/text/0-start-here.txt kit/
+          (cd kit && zip -qr ../world-news-play-kit.zip .)
+          echo "::notice title=play kit::$(unzip -Z1 world-news-play-kit.zip | grep -vc '/$') files, $(stat -c %s world-news-play-kit.zip) bytes"
       - name: Publish the release
         if: steps.key.outputs.ready
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" world-news.apk version.json world-news-play.aab --target "$GITHUB_SHA" --title "أخبار العالم 1.0.$GITHUB_RUN_NUMBER" --generate-notes --latest
+        run: gh release create "$TAG" world-news.apk version.json world-news-play.aab world-news-play-kit.zip --target "$GITHUB_SHA" --title "أخبار العالم 1.0.$GITHUB_RUN_NUMBER" --generate-notes --latest

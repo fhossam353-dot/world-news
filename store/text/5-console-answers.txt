@@ -1,0 +1,86 @@
+إجابات Google Play Console بالترتيب
+====================================
+
+1) CREATE APP
+App name: أخبار العالم
+Default language: Arabic (ar)
+App or game: App
+Free or paid: Free
+وافق على الإقرارين بعد ما تقراهم.
+
+2) STORE SETTINGS
+App category: News & Magazines
+Email: hf698859@gmail.com
+Website: https://github.com/fhossam353-dot/world-news
+Phone: سيبها فاضية
+
+3) PRIVACY POLICY
+https://github.com/fhossam353-dot/world-news/blob/main/PRIVACY.md
+
+4) APP ACCESS
+All functionality in my app is available without any access restrictions
+
+5) ADS
+No, my app does not contain ads
+
+6) CONTENT RATING
+Email: hf698859@gmail.com
+Category: All Other App Types
+- محتوى عنيف أو جنسي أو ألفاظ جوه ملف التطبيق نفسه: No
+- المستخدمين بيكلموا بعض أو بيبعتوا لبعض جوه التطبيق: No
+- محتوى مش جوه ملف التطبيق وبيتفتح منه (أونلاين): Yes
+- تطبيق أخبار أو تعليم (news or educational product): Yes
+- متصفح أو محرك بحث: No
+- بيشارك مكان المستخدم مع حد: No
+- بيبيع حاجات رقمية: No
+- لو سأل عن العنف في الأخبار: Yes. عناوين وملخصات مكتوبة عن حروب وحوادث، والمقال الأصلي ممكن يكون فيه صور.
+الأسئلة ممكن تيجي بترتيب أو بكلام مختلف شوية.
+
+7) TARGET AUDIENCE
+Age group: 18 and over
+Could your store listing unintentionally appeal to children: No
+
+8) NEWS AND MAGAZINE APPS
+Legal entity: Same as my developer account
+Contact information URL: https://github.com/fhossam353-dot/world-news/blob/main/CONTACT.md
+Type of entity: Other
+وصف Other بالإنجليزي:
+Independent individual developer. The app only aggregates headlines and summaries from third-party publishers' RSS feeds and links to the original articles.
+Is the app an aggregator: Yes
+Content: News and current affairs, Business, Sports
+YouTube channel: No
+Editorial guidelines: No
+Journalistic initiatives / awards / associations: No
+
+9) DATA SAFETY
+Does your app collect or share any of the required user data types: Yes
+Is all of the user data collected by your app encrypted in transit: Yes
+Account creation: My app does not allow users to create an account
+Data deletion request: No
+
+اختار النوعين دول بس:
+a) App info and performance > Diagnostics
+b) Device or other IDs > Device or other IDs
+
+ونفس الإجابات للاتنين:
+Collected: Yes
+Shared: No
+Processed ephemerally: No
+Required or optional: Required
+Purpose: Analytics
+السبب: أداة الترجمة ML Kit من Google بتبعت بيانات تشغيل ورقم تثبيت عشوائي. نصوص الأخبار نفسها مش بتتبعت.
+
+10) ADVERTISING ID
+No
+
+11) GOVERNMENT APPS
+No
+
+12) FINANCIAL FEATURES
+My app doesn't provide any financial features
+
+13) HEALTH
+My app does not have any health features
+
+14) COUNTRIES
+Add countries > اختار كل الدول، أو مصر والدول العربية بس لو حابب تبدأ صغير.

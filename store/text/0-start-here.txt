@@ -1,0 +1,17 @@
+أخبار العالم: كل اللي محتاجه لجوجل بلاي
+
+1-app     ملف التطبيق اللي بيترفع (world-news-play.aab)
+2-images  الأيقونة والغلاف و8 صور للشاشات
+3-text    الاسم والوصف وإجابات كل الأسئلة
+
+الخطوات (من متصفح Chrome على الموبايل، وشغّل Desktop site):
+
+1. افتح حساب على https://play.google.com/console (25 دولار مرة واحدة) وأكد هويتك.
+2. Create app بالبيانات اللي في 5-console-answers.txt.
+3. Store listing: الاسم من 1، الوصف القصير من 2، الطويل من 3، والصور من 2-images.
+4. App content: جاوب من 5-console-answers.txt.
+5. Testing > Closed testing: ضيف جيميلات المختبرين، وارفع world-news-play.aab، والصق 4-release-notes.txt.
+6. ابعت رابط التجربة لـ 12 شخص على الأقل (الرسالة في 6)، ولازم يفضلوا مشتركين 14 يوم ورا بعض.
+7. بعد الـ 14 يوم: Apply for production من 7-production-access.txt.
+
+سيب التوقيع على اختيار جوجل. معناه إن اللي عنده نسخة الرابط يمسحها قبل ما ينزّل من المتجر.

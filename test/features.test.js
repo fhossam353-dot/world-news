@@ -132,6 +132,14 @@ test("tells a story from its first day", () => {
   assert.deepEqual(timeline(story("a", "افتتاح متحف جديد في الأقصر"), [...noise, start]), []);
 });
 
+test("tells the story even when many sources report today's part", () => {
+  const noise = Array.from({ length: 300 }, (_, i) => story("abc"[i % 3], `ملف${i} موضوع${i * 7} تقرير${i * 13}`, { date: NOW - (i % 9) * DAY }));
+  const past = [story("a", "بدء تجارب القطار السريع على القضبان", { date: NOW - 4 * DAY }), story("b", "القطار السريع ينهي تجارب السلامة بنجاح", { date: NOW - DAY })];
+  const today = ["a", "b", "c", "d"].map((source) => story(source, "القطار السريع يبدأ أول رحلة للركاب"));
+  const days = timeline(today[0], [...noise, ...past, ...today]);
+  assert.deepEqual(days.map((d) => d.stories.map((n) => n.url)), [[past[0].url], [past[1].url], [today[0].url]]);
+});
+
 test("sport joins the brief only when it was chosen", () => {
   const items = [story("a", "مباراة الليلة"), story("a", "قرار جديد")];
   assert.equal(mainNews(items, { topics: ["war"] }).length, 1);

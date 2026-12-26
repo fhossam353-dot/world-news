@@ -31,8 +31,10 @@ export function timeline(story, archive, arabic = plain) {
   const count = new Map([...mine].map((word) => [word, 0]));
   for (const row of rows) for (const word of mine) if (wordsOf(row.title).has(word)) count.set(word, count.get(word) + 1);
   const weight = new Map([...count].map(([word, times]) => [word, Math.log((rows.length + 2) / (times + 1))]));
-  // كلمة مظهرتش في أي خبر تاني بتقول قليل، فبنص وزنها
-  const all = [...weight].reduce((sum, [word, value]) => sum + (count.get(word) ? value : value / 2), 0);
+  // كلمة ظهرت النهارده بس (حتى لو عند كذا مصدر) مش بتربط الأيام ببعض، فبنص وزنها
+  const today = dayOf(story.date);
+  const before = new Set(rows.filter((row) => dayOf(row.n.date) !== today).flatMap((row) => [...mine].filter((word) => wordsOf(row.title).has(word))));
+  const all = [...weight].reduce((sum, [word, value]) => sum + (before.has(word) ? value : value / 2), 0);
   const rare = Math.max(10, rows.length * 0.04);
   const found = rows
     .map(({ n, title }) => {
@@ -40,7 +42,7 @@ export function timeline(story, archive, arabic = plain) {
       const near = n.place && n.place.name === story.place?.name ? 0.08 : 0;
       return { n, title, shared, score: shared.reduce((sum, word) => sum + weight.get(word), 0) / all + near };
     })
-    .filter(({ shared, score }) => shared.length >= 2 && score >= 0.38 && shared.some((word) => count.get(word) <= rare))
+    .filter(({ shared, score }) => shared.length >= 2 && score >= 0.36 && shared.some((word) => count.get(word) <= rare))
     .sort((a, b) => b.score - a.score);
 
   const days = new Map([[dayOf(story.date), [{ n: story, title }]]]);
