@@ -34,6 +34,9 @@ export function briefDue(prefs, lastDay, now = Date.now()) {
   return prefs.on && hour >= prefs.hour && hour < prefs.hour + 5 && lastDay !== dayKey(now);
 }
 
+// الرياضة بتدخل الموجز والويدجت لو المستخدم مختارها بس
+export const mainNews = (items, prefs) => (prefs.topics.includes("sport") ? items : items.filter((n) => n.cat !== "sport"));
+
 export function pickBrief(items, arabic, now = Date.now(), size = 5) {
   const recent = items.filter((n) => n.date && now - n.date < 18 * HOUR).slice(0, 250);
   const ranked = recent

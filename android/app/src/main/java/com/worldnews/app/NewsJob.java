@@ -93,6 +93,11 @@ public class NewsJob extends JobService {
         }
 
         @JavascriptInterface
+        public boolean isMetered() {
+            return AppFiles.metered(NewsJob.this);
+        }
+
+        @JavascriptInterface
         public void notify(String tag, String title, String text, String hash, String action, String actionHash) {
             NewsJob.this.show(tag, title, text, hash, action, actionHash);
         }

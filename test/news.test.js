@@ -60,12 +60,23 @@ test("sorts stories into sections", () => {
   assert.deepEqual(about("غارات جديدة على المدينة").cats, ["war", "world"]);
   assert.equal(about("ارتفاع أسعار الذهب").cat, "economy");
   assert.equal(about("Oil prices slide").cat, "economy");
-  assert.equal(about("هجوم الفريق في المباراة").cat, "world");
+  assert.equal(about("هجوم الفريق في المباراة").cat, "sport");
   assert.deepEqual(about("قرار جديد", { region: "egypt" }).cats, ["egypt"]);
   assert.deepEqual(about("Missile strike", { region: "us" }).cats, ["war", "us"]);
   assert.equal(about("مجلس الوزراء العراقي يجتمع في بغداد", { region: "egypt" }).cat, "arab");
   assert.equal(about("Voters head to the polls in Portugal", { region: "us" }).cat, "europe");
   assert.equal(about("فيضانات في نيبال").cat, "world");
+});
+
+test("keeps sport apart without taking other news", () => {
+  assert.deepEqual(about("قمة الأهلي والزمالك في الدوري الممتاز", { region: "egypt" }).cats, ["sport"]);
+  assert.deepEqual(about("Liverpool win in the Premier League").cats, ["sport"]);
+  assert.deepEqual(about("أي عنوان من موقع رياضي", { region: "sport" }).cats, ["sport"]);
+  assert.deepEqual(about("البنك الأهلي يعلن سعر الفائدة", { region: "egypt" }).cats, ["economy", "egypt"]);
+  assert.deepEqual(about("غارة على المستشفى الأهلي في غزة").cats, ["war", "arab"]);
+  assert.equal(about("الاجتماع الدوري لمجلس الوزراء", { region: "egypt" }).cat, "egypt");
+  assert.equal(about("حريق في حي الزمالك", { region: "egypt" }).cat, "egypt");
+  assert.equal(about("الرئيس المنتخب يؤدي اليمين").cat, "world");
 });
 
 test("merges without repeats, newest first, and searches loosely", () => {
@@ -86,7 +97,7 @@ test("sources are complete, unique, secure and documented", () => {
   for (const f of feeds) {
     assert.match(f.url, /^https:\/\//);
     for (const key of ["name", "about", "site"]) assert.ok(f[key], `${f.id}.${key}`);
-    assert.ok(["us", "egypt", "world"].includes(f.region));
+    assert.ok(["us", "egypt", "world", "sport"].includes(f.region));
     assert.ok(["ar", "en"].includes(f.lang));
   }
   assert.equal(read("../SOURCES.md"), sourcesDoc(feeds), "شغل: npm run docs");

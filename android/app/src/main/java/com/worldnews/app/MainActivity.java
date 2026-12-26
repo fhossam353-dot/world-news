@@ -243,6 +243,16 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String appLink() {
+            return BuildConfig.SHARE_URL;
+        }
+
+        @JavascriptInterface
+        public boolean isMetered() {
+            return AppFiles.metered(MainActivity.this);
+        }
+
+        @JavascriptInterface
         public void share(String title, String url) {
             Intent send = new Intent(Intent.ACTION_SEND)
                     .setType("text/plain")

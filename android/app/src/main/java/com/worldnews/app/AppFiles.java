@@ -1,6 +1,7 @@
 package com.worldnews.app;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
@@ -118,6 +119,11 @@ class AppFiles extends WebViewClient {
         return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
     }
 
+    /** باقة موبايل أو أي نت محسوب بالميجا. */
+    static boolean metered(Context context) {
+        return context.getSystemService(ConnectivityManager.class).isActiveNetworkMetered();
+    }
+
     private static String typeOf(String path) {
         if (path.endsWith(".html")) return "text/html";
         if (path.endsWith(".css")) return "text/css";
@@ -125,6 +131,8 @@ class AppFiles extends WebViewClient {
         if (path.endsWith(".json")) return "application/json";
         if (path.endsWith(".svg")) return "image/svg+xml";
         if (path.endsWith(".ttf")) return "font/ttf";
+        if (path.endsWith(".jpg")) return "image/jpeg";
+        if (path.endsWith(".png")) return "image/png";
         return "application/octet-stream";
     }
 

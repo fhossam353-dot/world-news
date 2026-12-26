@@ -1,6 +1,6 @@
 # أخبار العالم
 
-تطبيق أندرويد بالعربي بيجمع أخبار العالم من 31 مصدر ويترجم الإنجليزي منها للعربي، ويعرضها على كرة أرضية بتلف لمكان الخبر، أو كروت، أو قايمة.
+تطبيق أندرويد بالعربي بيجمع أخبار العالم من 38 مصدر ويترجم الإنجليزي منها للعربي، ويعرضها على صورة حقيقية للأرض بتلف لمكان الخبر، أو كروت، أو قايمة.
 
 - الرابط الثابت للتنزيل: https://github.com/fhossam353-dot/world-news/releases/latest/download/world-news.apk
 - [كل النسخ](https://github.com/fhossam353-dot/world-news/releases)
@@ -35,14 +35,21 @@
 | `public/places.js` | كل دول العالم وكلمات البحث بتاعتها، والدول العربية والأوروبية |
 | `public/similar.js` | معرفة نفس الخبر عند أكتر من مصدر |
 | `public/alerts.js`, `public/background.js` | اختيار خبر الإشعار والتطبيق مقفول |
-| `public/globe.js`, `public/land.js` | الكرة والزوم ونقط اليابسة |
+| `public/globe.js`, `public/earth.js` | الكرة والزوم واللمس، وصورة الأرض بـ WebGL |
+| `public/map.js`, `tools/map.py` | قراءة الحدود والأسماء، والأداة اللي بتعمل ملفاتها |
 | `public/heat.js` | أخبار الحروب لآخر 7 أيام لخريطة الحروب |
+| `public/archive.js` | عناوين آخر أسبوعين، وقصة الخبر يوم بيوم |
 | `public/topics.js` | المواضيع اللي المستخدم بيتابعها |
 | `public/rates.js`, `public/rates.json` | أسعار الدولار والدهب |
 | `public/widget.js` | بيانات ويدجت الشاشة الرئيسية |
 | `public/native.js` | الترجمة والصوت والكلام مع أندرويد |
 | `android/` | تطبيق أندرويد |
 | `api/feed.js`, `server.js` | نسخة الويب |
+
+## الخريطة
+
+- `public/earth.jpg`: صورة NASA Blue Marble، ملكية عامة. النسخة المستخدمة من مستودع [three-globe](https://github.com/vasturiano/three-globe).
+- `public/map.bin` و`map.json` و`countries.png`: من [Natural Earth](https://www.naturalearthdata.com)، ملكية عامة، بملف وجهة النظر المصرية للحدود. بيتعملوا بـ `python3 -I tools/map.py <مجلد geojson>`.
 
 ## تشغيل نسخة الويب
 

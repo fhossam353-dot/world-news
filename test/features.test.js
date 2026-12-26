@@ -6,6 +6,8 @@ import { pickAlert, remember, pickBrief, briefDue, dayKey } from "../public/aler
 import { topicTest, collect } from "../public/topics.js";
 import { keepWar } from "../public/heat.js";
 import { table } from "../public/rates.js";
+import { keepStories, timeline } from "../public/archive.js";
+import { mainNews } from "../public/alerts.js";
 
 const NOW = new Date(2026, 11, 25, 12, 0).getTime();
 let n = 0;
@@ -108,4 +110,41 @@ test("the war map keeps a week of placed war news once each", () => {
   const gone = story("b", "هجوم في اليمن", { date: NOW - 8 * 864e5 });
   const kept = keepWar([fresh, story("a", "قصف على مدينة"), story("a", "أسعار الذهب في مصر")], [older, gone, fresh], NOW);
   assert.deepEqual(kept.map((n) => n.url), [fresh.url, older.url]);
+});
+
+const DAY = 864e5;
+test("the archive keeps two weeks of Arabic headlines, without sport", () => {
+  const en = story("b", "Talks resume", { lang: "en" });
+  const kept = keepStories([story("a", "قرار جديد في مصر"), story("a", "مباراة الليلة"), en], [story("a", "خبر قديم", { date: NOW - 20 * DAY }), story("a", "خبر من أسبوع", { date: NOW - 7 * DAY })], undefined, NOW);
+  assert.deepEqual(kept.map((n) => n.title), ["قرار جديد في مصر", "خبر من أسبوع"]);
+  assert.deepEqual(keepStories([en], [], () => "عودة المحادثات", NOW)[0].arabic, ["عودة المحادثات", ""]);
+});
+
+test("tells a story from its first day", () => {
+  const noise = Array.from({ length: 60 }, (_, i) => story("abc"[i % 3], `${["أسعار الذهب", "وزير التعليم", "حالة الطقس", "مجلس النواب"][i % 4]} خبر رقم ${i} عن ${["المدارس", "الأسواق", "القاهرة"][i % 3]}`, { date: NOW - (i % 6) * DAY }));
+  const start = story("a", "انطلاق مفاوضات سد النهضة في أديس أبابا", { date: NOW - 4 * DAY });
+  const middle = story("b", "تعثر مفاوضات سد النهضة بعد يومين من الاجتماعات", { date: NOW - 2 * DAY });
+  const twin = story("c", "بعد يومين من الاجتماعات تعثر مفاوضات سد النهضة", { date: NOW - 2 * DAY });
+  const now = story("a", "مصر تعلن موقفها من مفاوضات سد النهضة");
+  const days = timeline(now, [...noise, start, middle, twin, now]);
+  assert.deepEqual(days.map((d) => d.stories.map((n) => n.url)), [[start.url], [days[1].stories[0].url], [now.url]]);
+  assert.ok([middle.url, twin.url].includes(days[1].stories[0].url));
+  assert.deepEqual(timeline(story("a", "افتتاح متحف جديد في الأقصر"), [...noise, start]), []);
+});
+
+test("sport joins the brief only when it was chosen", () => {
+  const items = [story("a", "مباراة الليلة"), story("a", "قرار جديد")];
+  assert.equal(mainNews(items, { topics: ["war"] }).length, 1);
+  assert.equal(mainNews(items, { topics: ["sport"] }).length, 2);
+});
+
+test("the map files match the places in the news", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { PLACES } = await import("../public/places.js");
+  const map = JSON.parse(readFileSync(new URL("../public/map.json", import.meta.url), "utf8"));
+  const codes = new Set(map.countries.map(([code]) => code));
+  // تايوان متضمة في الصين في ملف وجهة النظر المصرية
+  assert.deepEqual([...new Set(PLACES.map((p) => p[3]))].filter((code) => !codes.has(code)), ["tw"]);
+  assert.ok(map.countries.length < 256);
+  assert.ok(readFileSync(new URL("../public/map.bin", import.meta.url)).readUInt32LE(0) > 3000);
 });

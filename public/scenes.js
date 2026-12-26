@@ -3,6 +3,23 @@ const svg = (body) =>
   `<svg aria-hidden="true" viewBox="0 0 390 460" preserveAspectRatio="xMidYMax slice">${body}</svg>`;
 
 export const SCENES = {
+  sport: {
+    ground: "#12290a", top: "#12290a", accent: "#d8f57e",
+    art: svg(`<rect width="390" height="500" fill="#a9dc3f"/>
+<circle cx="195" cy="232" r="196" fill="#b9e657"/>
+<circle cx="195" cy="232" r="142" fill="#cbf078"/>
+<path d="M0 330C90 300 300 300 390 330V500H0z" fill="#4f9a2b"/>
+<path d="M0 330C90 300 300 300 390 330V352C300 322 90 322 0 352z" fill="#5fae35"/>
+<path d="M0 380C100 352 290 352 390 380V406C290 378 100 378 0 406z" fill="#5fae35"/>
+<path d="M36 336V196H354V336" fill="none" stroke="#fffdf2" stroke-width="9" stroke-linejoin="round"/>
+<path d="M62 200V322M88 200V318M114 200V314M140 200V312M250 200V312M276 200V314M302 200V318M328 200V322M40 222H350M40 248H350M40 274H350M40 300H350" stroke="#fffdf2" stroke-width="1.6" opacity=".6"/>
+<ellipse cx="195" cy="398" rx="78" ry="11" fill="#2c6416"/>
+<circle cx="195" cy="318" r="76" fill="#fffdf2"/>
+<path d="M195 284L226 306L214 342H176L164 306z" fill="#12290a"/>
+<path d="M195 284V256M226 306L254 296M214 342L232 366M176 342L158 366M164 306L136 296" stroke="#12290a" stroke-width="5"/>
+<path d="M172 246C186 241 204 241 218 246L195 258zM266 284C272 300 272 320 267 336L252 298zM246 374C234 385 220 391 206 393L230 364zM144 374C156 385 170 391 184 393L160 364zM124 284C118 300 118 320 123 336L138 298z" fill="#12290a"/>
+<path d="M0 420C100 398 200 432 290 414C330 406 366 410 390 404V500H0z" fill="#12290a"/>`),
+  },
   egypt: {
     ground: "#451705", top: "#451705", accent: "#ffc658",
     art: svg(`<rect width="390" height="500" fill="#ffb52e"/>

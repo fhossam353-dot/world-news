@@ -13,7 +13,7 @@
   <main id="views">
     <section id="globe" class="view" hidden>
       <div class="sky">
-        <canvas role="img" aria-label="كرة أرضية عليها أماكن الأخبار"></canvas>
+        <canvas role="img" aria-label="خريطة العالم وعليها أماكن الأخبار"></canvas>
         <header class="bar">
           <div><h1>أخبار العالم</h1><div class="date"></div></div>
           <div class="tools">
@@ -26,6 +26,7 @@
       </div>
       <div class="sheet">
         <nav class="chips" aria-label="الأقسام"></nav>
+        <div class="here" hidden></div>
         <p class="status" role="status"></p>
         <div class="heat" hidden></div>
         <div class="rows"></div>
@@ -62,7 +63,7 @@
     <section id="story" class="view" hidden></section>
     <section id="saved" class="view page" hidden></section>
     <section id="welcome" class="view" hidden>
-      <canvas aria-hidden="true"></canvas>
+      <div class="sky"><canvas aria-hidden="true"></canvas></div>
       <div class="choices"></div>
     </section>
     <section id="topicpage" class="view page" hidden></section>

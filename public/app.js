@@ -4,7 +4,8 @@ import { SCENES } from "./scenes.js";
 import { PLACES } from "./places.js";
 import { store } from "./store.js";
 import { related } from "./similar.js";
-import { DEFAULTS, BRIEF, pickBrief, dayKey, isWanted } from "./alerts.js";
+import { DEFAULTS, BRIEF, pickBrief, dayKey, isWanted, mainNews } from "./alerts.js";
+import { keepStories, timeline } from "./archive.js";
 import { keepWar } from "./heat.js";
 import { topicTest, collect } from "./topics.js";
 import { loadRates } from "./rates.js";
@@ -39,13 +40,14 @@ const ICONS = {
   stop: "M7 7h10v10H7z",
 };
 const TABS = { globe: "الكرة", cards: "كروت", list: "القايمة", saved: "المحفوظ", more: "المزيد" };
-const REGIONS = { us: "أخبار أمريكية", egypt: "أخبار مصرية", world: "أخبار عربية وعالمية" };
+const REGIONS = { us: "أخبار أمريكية", egypt: "أخبار مصرية", world: "أخبار عربية وعالمية", sport: "رياضة" };
 const SIZES = [["عادي", 1], ["كبير", 1.15], ["أكبر", 1.3]];
 const PAGES = "https://github.com/fhossam353-dot/world-news/blob/main/";
 const CONTACT_PAGE = `${PAGES}CONTACT.md`;
 const PRIVACY_PAGE = `${PAGES}PRIVACY.md`;
 const EMAIL = "hf698859@gmail.com";
-const SECTIONS = ["war", "economy", "egypt", "arab", "europe", "us", "world"];
+const DOWNLOAD = "https://github.com/fhossam353-dot/world-news/releases/latest/download/world-news.apk";
+const SECTIONS = ["war", "economy", "sport", "egypt", "arab", "europe", "us", "world"];
 const FAMOUS = ["السعودية", "الإمارات", "غزة", "السودان", "ليبيا", "سوريا", "تركيا", "روسيا", "أوكرانيا", "إيران"];
 
 function el(tag, props = {}, ...children) {
@@ -81,6 +83,7 @@ const state = {
   cat: "all",
   query: "",
   picked: null,
+  land: null, // الدولة اللي المستخدم داس عليها على الخريطة
   card: null,
   loading: false,
   failed: false,
@@ -96,6 +99,8 @@ const state = {
   rates: [],
   warNews: store.get("warNews", []),
   welcomed: store.get("welcomed", false),
+  saver: store.get("saver", false),
+  reporting: false,
   size: store.get("size", 1),
 };
 
@@ -115,13 +120,19 @@ const join = (...parts) => parts.filter(Boolean).join("، ");
 const origin = (n) => join(n.place?.name, n.sourceName);
 const storyLink = (n) => `#story=${encodeURIComponent(n.url)}`;
 const others = (n) => related(n, active(state.items), arabicTitle);
+const countryOf = new Map(PLACES.map(([name, , , country]) => [name, country]));
+let archived;
+const archive = () => (archived ??= store.get("archive", []));
 const findStory = (url) =>
-  [state.items, state.saved, Object.values(state.topicNews), state.warNews, store.get("alertLog", {}).stories ?? [], store.get("briefToday", {}).items ?? [], store.get("news", {}).items ?? []]
+  [state.items, state.saved, Object.values(state.topicNews), state.warNews, store.get("alertLog", {}).stories ?? [], store.get("briefToday", {}).items ?? [], store.get("news", {}).items ?? [], archive()]
     .flat(2)
     .find((n) => n.url === url) ?? (state.open?.url === url ? state.open : null);
 const active = (items) => items.filter((n) => !state.off.includes(n.source));
-// أول خبر ظاهر بيبقى عربي لو فيه واحد من أحدث الأخبار
-const headline = (items) => items.slice(0, 15).find(arabicTitle) ?? items[0];
+// أول خبر ظاهر بيبقى عربي لو فيه واحد من أحدث الأخبار، والرياضة مبتتصدرش غير في قسمها
+const headline = (items) => {
+  const top = items.slice(0, 25).filter(arabicTitle);
+  return top.find((n) => n.cat !== "sport") ?? top[0] ?? items[0];
+};
 const hasChoices = () => state.alerts.topics.length + state.alerts.places.length + state.topics.length > 0;
 const filters = () => [...(hasChoices() ? ["mine"] : []), "all", ...SECTIONS];
 
@@ -141,13 +152,17 @@ function visible(query = "") {
 }
 
 /* التحميل */
+const onMobileData = () => app?.isMetered?.() ?? (navigator.connection?.type === "cellular" || navigator.connection?.saveData === true);
+const saving = () => state.saver && onMobileData();
+const feedsNow = () => state.feeds.filter((f) => !state.off.includes(f.id) && (f.alerts || !saving()));
+
 async function load() {
   if (state.loading) return;
   state.loading = true;
   document.body.classList.add("busy");
   render();
   const fresh = [];
-  const feeds = state.feeds.filter((f) => !state.off.includes(f.id));
+  const feeds = feedsNow();
   let shown = state.items.length > 0;
   await Promise.all(
     feeds.map(async (feed) => {
@@ -170,8 +185,9 @@ async function load() {
   const items = merge(fresh);
   state.failed = items.length === 0;
   if (items.length) {
-    // المصدر اللي وقع المرة دي بنسيب أخباره القديمة
-    const kept = state.items.filter((n) => state.health[n.source] === -1 && Date.now() - n.date < 2 * 864e5);
+    // المصدر اللي وقع أو اتأجل المرة دي بنسيب أخباره القديمة
+    const missed = (id) => state.health[id] === -1 || !feeds.some((f) => f.id === id);
+    const kept = state.items.filter((n) => missed(n.source) && !state.off.includes(n.source) && Date.now() - n.date < 2 * 864e5);
     state.items = merge([...fresh, kept]);
     state.at = Date.now();
     store.set("news", { at: state.at, items: state.items.slice(0, 300) });
@@ -184,7 +200,10 @@ async function load() {
     followTopics();
     state.warNews = keepWar(active(state.items), state.warNews);
     store.set("warNews", state.warNews);
-    app?.setWidget?.(JSON.stringify(widgetData([headline(active(state.items)), ...active(state.items).filter(arabicTitle)].filter((n, i, all) => n && all.indexOf(n) === i), titleOf, CATEGORIES)));
+    archived = keepStories(active(state.items), archive(), arabicTitle);
+    store.set("archive", archived);
+    const main = mainNews(active(state.items), state.alerts);
+    app?.setWidget?.(JSON.stringify(widgetData([headline(main), ...main.filter(arabicTitle)].filter((n, i, all) => n && all.indexOf(n) === i), titleOf, CATEGORIES)));
   }
   render();
   translate();
@@ -198,7 +217,7 @@ function refresh() {
 }
 
 function statusText(count) {
-  if (state.loading && !state.items.length) return `بنجيب الأخبار من ${state.feeds.length - state.off.length} مصدر...`;
+  if (state.loading && !state.items.length) return `بنجيب الأخبار من ${feedsNow().length} مصدر...`;
   if (state.failed && state.items.length) return `مفيش اتصال. دي آخر أخبار محفوظة، الساعة ${when(state.at)}.`;
   if (state.failed) return "معرفناش نجيب الأخبار. اتأكد من النت ودوس تحديث.";
   if (!count && state.cat === "mine") return "مفيش أخبار من اختياراتك دلوقتي. زود اختيارات من المزيد، أو بص على قسم الكل.";
@@ -231,7 +250,7 @@ function chips(root, colored) {
           style: colored && state.cat === id ? `background:${toneOf(id)};color:#fff` : undefined,
           onclick: () => {
             state.cat = id;
-            state.picked = state.card = null;
+            state.picked = state.card = state.land = null;
             render();
           },
         },
@@ -242,13 +261,27 @@ function chips(root, colored) {
 }
 
 /* الكرة الأرضية */
-const globe = new Globe($("#globe canvas"), (name) => {
-  const story = onGlobe().find((n) => n.place?.name === name);
-  if (!story) return;
-  state.picked = story.url;
-  renderGlobe();
-  $("#globe .picked")?.scrollIntoView({ block: "nearest" });
+const globe = new Globe($("#globe canvas"), {
+  onPick(name) {
+    const story = onGlobe().find((n) => n.place?.name === name);
+    if (!story) return;
+    state.picked = story.url;
+    if (state.land && !isHere(story)) state.land = null;
+    renderGlobe();
+    $("#globe .picked")?.scrollIntoView({ block: "nearest" });
+  },
+  // دوسة على الدولة بتجيب أخبارها، ودوسة على البحر بترجع كل الأخبار
+  onCountry(country) {
+    const land = country?.code && country.name ? country : null;
+    if (!land && !state.land) return;
+    state.land = land;
+    state.picked = null;
+    renderGlobe();
+    $("#globe .rows").scrollTop = 0;
+    if (land) globe.visit(land);
+  },
 });
+const isHere = (n) => countryOf.get(n.place?.name) === state.land?.code;
 globe.onZoom = (zoom, max) => {
   $("#globe").classList.toggle("near", zoom > 1.1);
   $("#globe [data-zoom=in]").disabled = zoom >= max;
@@ -284,13 +317,25 @@ function spotsOf(items) {
   return [...spots.values()];
 }
 
+function renderLand(count) {
+  const box = $("#globe .here");
+  box.hidden = !state.land;
+  if (box.hidden) return;
+  box.replaceChildren(
+    el("h2", {}, `أخبار ${state.land.name}`, count > 0 && el("b", {}, String(count))),
+    el("button", { onclick: () => globe.onCountry(null) }, "كل العالم"),
+  );
+}
+
 function renderGlobe() {
-  const all = onGlobe();
+  const everywhere = onGlobe();
+  const all = state.land ? everywhere.filter(isHere) : everywhere;
+  renderLand(all.length);
   const lead = headline(all.filter((n) => n.place)) ?? all[0];
   const picked = all.find((n) => n.url === state.picked) ?? lead;
   const items = [...new Set([lead, ...all.slice(0, 80), picked])].filter(Boolean);
   chips($("#globe .chips"));
-  $("#globe .status").textContent = statusText(items.length);
+  $("#globe .status").textContent = state.land && !items.length && !state.loading ? "مفيش أخبار عنها دلوقتي في القسم ده. جرّب قسم الكل، أو دوس على دولة تانية." : statusText(items.length);
   $("#globe .rows").replaceChildren(
     ...items.map((n) => {
       const color = CATEGORIES[n.cat].bright;
@@ -318,9 +363,13 @@ function renderGlobe() {
       );
     }),
   );
-  const spots = spotsOf(all).map((s) => (state.cat === "war" ? { ...s, heat: true } : s));
-  if (JSON.stringify(spots) !== JSON.stringify(globe.spots)) globe.setSpots(spots);
+  const spots = spotsOf(everywhere).map((s) => (state.cat === "war" ? { ...s, heat: true } : s));
+  const drawn = JSON.stringify(spots);
+  if (drawn !== globe.drawn) globe.setSpots(spots);
+  globe.drawn = drawn;
+  globe.land = state.land?.code ?? countryOf.get(picked?.place?.name) ?? null;
   if (globe.selected !== (picked?.place?.name ?? null)) globe.focus(picked?.place?.name ?? null);
+  else globe.draw();
   hotPlaces(spots);
 }
 
@@ -455,7 +504,7 @@ function renderStory(url) {
   const n = findStory(url);
   if (!n) return location.replace("#list");
   const reopened = state.open?.url === url;
-  if (!reopened) state.original = false;
+  if (!reopened) state.original = state.reporting = false;
   state.open = n;
   if (!reopened && n.lang !== "ar" && translation.on) {
     if (translation.state !== "ready") startTranslation();
@@ -517,6 +566,7 @@ function renderStory(url) {
             ),
           ),
         ),
+      tale(n),
       also.length > 0 &&
         el(
           "section",
@@ -524,6 +574,7 @@ function renderStory(url) {
           el("h2", {}, "أخبار تانية في نفس القسم"),
           also.map((x) => el("a", { class: "also", href: storyLink(x) }, el("time", { class: "meta" }, when(x.date)), el("span", { class: "title", dir: "auto" }, titleOf(x)))),
         ),
+      report(n),
     ),
     el(
       "div",
@@ -533,6 +584,59 @@ function renderStory(url) {
     ),
   );
   if (!reopened) root.scrollTop = 0;
+}
+
+/* قصة الخبر يوم بيوم، من الأخبار اللي التطبيق شافها قبل كده */
+function tale(n) {
+  const days = timeline(n, archive().filter((x) => !state.off.includes(x.source)), arabicTitle);
+  if (!days.length) return null;
+  return el(
+    "section",
+    { class: "tale" },
+    el("h2", {}, "القصة من أولها"),
+    el(
+      "ol",
+      {},
+      days.map(({ day: date, stories }) =>
+        el(
+          "li",
+          {},
+          el("time", {}, dayName(date)),
+          stories.map((x) =>
+            x.url === n.url
+              ? el("p", { class: "title now", dir: "auto" }, el("b", {}, "الخبر ده: "), titleOf(x))
+              : el("a", { href: storyLink(x) }, el("span", { class: "title", dir: "auto" }, titleOf(x)), el("span", { class: "meta" }, x.sourceName)),
+          ),
+        ),
+      ),
+    ),
+    el("p", { class: "note" }, "الأخبار دي متجمعة أوتوماتيك من الكلام المشترك في العناوين، فممكن يدخل فيها خبر ملوش علاقة."),
+  );
+}
+
+function dayName(date) {
+  const days = Math.round((dayStart(Date.now()) - date) / 864e5);
+  return days < 1 ? "النهارده" : days === 1 ? "امبارح" : day.format(date);
+}
+
+/* بلّغ عن غلطة: بيفتح الإيميل والكلام مكتوب جاهز */
+const MISTAKES = ["المكان على الخريطة غلط", "القسم غلط", "الترجمة غلط", "الرابط مش بيفتح", "حاجة تانية"];
+
+function report(n) {
+  const mail = (mistake) => {
+    const lines = [
+      "لو عاوز تضيف حاجة اكتبها هنا:", "", "", "—", `الغلطة: ${mistake}`, `الخبر: ${n.title}`, isTranslated(n) && `الترجمة: ${titleOf(n)}`, `المصدر: ${n.sourceName}`,
+      `المكان عندنا: ${n.place?.name ?? "مش محدد"}`, `القسم عندنا: ${CATEGORIES[n.cat].name}`, `الرابط: ${n.url}`, app?.versionName && `النسخة: ${app.versionName()}`,
+    ].filter((line) => typeof line === "string");
+    return `mailto:${EMAIL}?subject=${encodeURIComponent(`غلطة في خبر: ${mistake}`)}&body=${encodeURIComponent(lines.join("\r\n"))}`;
+  };
+  return el(
+    "section",
+    { class: "report" },
+    el("button", { class: "link", "aria-expanded": String(state.reporting), onclick: () => ((state.reporting = !state.reporting), render()) }, "في غلطة في الخبر ده؟ بلّغنا"),
+    state.reporting && el("p", { class: "meta" }, "اختار الغلطة، والإيميل هيتفتح مكتوب جاهز، دوس إرسال بس."),
+    state.reporting && el("div", { class: "chips wrap" }, MISTAKES.map((mistake) => el("a", { href: mail(mistake) }, mistake))),
+  );
 }
 
 function translationNote(n) {
@@ -570,6 +674,18 @@ async function share(n) {
   try {
     if (navigator.share) await navigator.share({ title: titleOf(n), url: n.url });
     else await navigator.clipboard.writeText(n.url);
+  } catch {
+    /* المستخدم قفل نافذة المشاركة */
+  }
+}
+
+async function shareApp() {
+  const link = app?.appLink?.() || DOWNLOAD;
+  const text = "تطبيق أخبار العالم: أخبار الدنيا كلها على خريطة واحدة، وبالعربي";
+  if (app) return app.share(text, link);
+  try {
+    if (navigator.share) await navigator.share({ title: text, url: link });
+    else await navigator.clipboard.writeText(link);
   } catch {
     /* المستخدم قفل نافذة المشاركة */
   }
@@ -663,7 +779,7 @@ function renderTopic(topic) {
 /* موجز الصبح */
 function briefStories() {
   const sent = store.get("briefToday", {});
-  return sent.day === dayKey(Date.now()) ? sent.items : pickBrief(active(state.items).filter(arabicTitle), arabicTitle);
+  return sent.day === dayKey(Date.now()) ? sent.items : pickBrief(mainNews(active(state.items), state.alerts).filter(arabicTitle), arabicTitle);
 }
 
 const ORDER = ["الخبر الأول", "الخبر التاني", "الخبر التالت", "الخبر الرابع", "الخبر الخامس"];
@@ -747,7 +863,7 @@ const setting = (title, text, on, onclick) =>
   );
 
 /* الترحيب واختيارات المستخدم: نفسها بتعمل قسم "ليك" وبتحدد الإشعارات */
-const hello = new Globe($("#welcome canvas"), () => {});
+const hello = new Globe($("#welcome canvas"));
 
 function choices() {
   const { topics, places } = state.alerts;
@@ -829,8 +945,10 @@ function renderMore() {
     el("div", { class: "source stack" }, el("div", { class: "name" }, "حجم الخط"), el("div", { class: "chips sizes" }, SIZES.map(([name, size]) => el("button", { "aria-pressed": String(state.size === size), onclick: () => setSize(size) }, name)))),
     app?.startTranslator && setting("ترجمة الأخبار الإنجليزي", translationText(), translation.on, () => (setTranslation(!translation.on), render(), translate())),
     app?.startTranslator && translation.on && ["waiting", "failed"].includes(translation.state) && el("button", { class: "wide second", onclick: translateNow }, "نزّل ملف الترجمة دلوقتي"),
+    setting("توفير النت", `على باقة الموبايل بيجيب من ${state.feeds.filter((f) => f.alerts).length} مصدر أساسي بس، والإشعارات بتتفحص كل ساعتين. على الواي فاي كل حاجة بترجع كاملة.`, state.saver, () => ((state.saver = !state.saver), store.set("saver", state.saver), render(), state.saver || load())),
     setting("الوضع الليلي", "", isDark(), actions.theme),
     el("a", { class: "source", href: "#sources" }, el("div", {}, el("div", { class: "name" }, "الأخبار دي جاية منين؟"), el("div", { class: "meta" }, `${state.feeds.length - state.off.length} مصدر شغالين من ${state.feeds.length}`)), icon("next")),
+    el("button", { class: "source", onclick: shareApp }, el("div", {}, el("div", { class: "name" }, "شارك التطبيق"), el("div", { class: "meta" }, "ابعت رابط التحميل لصحابك على واتساب أو أي تطبيق")), icon("share")),
     el(
       "section",
       { class: "legal" },
@@ -839,6 +957,13 @@ function renderMore() {
       el("p", {}, "الموبايل بيتصل بمواقع الأخبار مباشرة، فكل موقع بيشوف عنوان الإنترنت بتاعك زي أي زيارة عادية."),
       el("p", {}, "الترجمة بتحصل على الموبايل والنصوص مش بتتبعت لحد، بس أداة الترجمة من جوجل بتبعتلها بيانات تشغيل زي نوع الموبايل وسرعة الأداء. المقال الكامل بيتفتح من موقعه الأصلي جوه التطبيق، وبيتترجم على الموبايل."),
       el("p", {}, "أسعار الدولار والدهب بتيجي من exchangerate-api.com وxaus.com لما تفتح قسم الاقتصاد."),
+      el("p", {}, "لما تبلّغ عن غلطة، الإيميل بيتبعت من عندك إنت وبعد ما تشوفه، والتطبيق مش بيبعت حاجة لوحده."),
+    ),
+    el(
+      "section",
+      { class: "legal" },
+      el("h2", {}, "الخريطة"),
+      el("p", {}, "صورة الأرض من ناسا (NASA Blue Marble)، والحدود والأسماء من Natural Earth. الحدود مرسومة حسب وجهة النظر المصرية، والخط المتقطع معناه حدود مختلف عليها أو مش نهائية."),
     ),
     el(
       "section",
@@ -1027,7 +1152,7 @@ addEventListener("hashchange", render);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   checkUpdate();
-  if (Date.now() - state.at > 10 * 60e3) load();
+  if (Date.now() - state.at > (saving() ? 30 : 10) * 60e3) load();
 });
 $("#update-go").addEventListener("click", () => app.downloadUpdate());
 checkUpdate();

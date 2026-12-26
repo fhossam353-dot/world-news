@@ -5,6 +5,7 @@ export const CATEGORIES = {
   all: { name: "الكل", heading: "آخر التحديثات", tone: "#0c1a2b", bright: "#c9d7e6" },
   war: { name: "حروب", heading: "آخر أخبار الحروب", tone: "#b5301a", bright: "#ff7557" },
   economy: { name: "اقتصاد", heading: "آخر أخبار الاقتصاد", tone: "#0b57bd", bright: "#63a8ff" },
+  sport: { name: "رياضة", heading: "آخر أخبار الرياضة", tone: "#3a6212", bright: "#b9e34f" },
   egypt: { name: "مصر", heading: "آخر أخبار مصر", tone: "#855300", bright: "#ffc043" },
   arab: { name: "دول عربية", heading: "آخر أخبار الدول العربية", tone: "#8a2b5c", bright: "#ff9acb" },
   europe: { name: "دول أوروبا", heading: "آخر أخبار أوروبا", tone: "#4b3fb0", bright: "#b3a8ff" },
@@ -14,7 +15,10 @@ export const CATEGORIES = {
 
 const WAR = "حرب|حروب|قصف|غاره|غارات|هجوم|هجمات|جيش|قتلي|شهداء|هدنه|وقف اطلاق النار|وقف لاطلاق النار|صاروخ|صواريخ|مسيرات|عسكري|عسكريه|معارك|اشتباكات|احتلال|نزوح|war|wars|airstrike|airstrikes|air strikes|missile|missiles|troops|ceasefire|cease-fire|truce|military|army|drone|drones|invasion|bombing|shelling|militants|hostages";
 const ECONOMY = "اقتصاد|اقتصادي|اقتصاديه|اسعار|سعر|الذهب|نفط|دولار|بنك|بنوك|تضخم|اسواق|بورصه|استثمار|استثمارات|الفائده|اسهم|صادرات|واردات|الجنيه|economy|economic|market|markets|stocks|oil|inflation|interest rate|interest rates|federal reserve|tariff|tariffs|gold|bank|banks|earnings|investors|bitcoin|gdp";
-const SPORT = "مباراه|الدوري|كاس|هداف|مدرب|match|league|nfl|nba|playoffs|touchdown|coach";
+// كلام بيبقى في الرياضة وفي غيرها: بيمنع "هجوم الفريق" تتحسب حرب بس
+const MAYBE_SPORT = "الدوري|كاس|هداف|مدرب|match|league|coach";
+// كلام رياضة أكيد. "الأهلي" لوحدها ممكن تبقى البنك أو المستشفى، و"الدوري" ممكن تبقى الاجتماع الدوري
+const SPORT = "مباراه|مباريات|كره القدم|اتحاد الكره|الدوري الممتاز|الدوري المصري|الدوري الانجليزي|الدوري الاسباني|الدوري الايطالي|الدوري الالماني|الدوري الفرنسي|الدوري السعودي|دوري ابطال|دوري المحترفين|دوري نايل|كاس العالم|كاس الامم|كاس مصر|كاس السوبر|السوبر المصري|مونديال|منتخب مصر|منتخب الفراعنه|مدرب منتخب|المنتخب الوطني|لاعب|لاعبين|لاعبي|حارس مرمي|بيراميدز|النادي الاهلي|مدرب الاهلي|نجم الاهلي|جماهير الاهلي|الاهلي والزمالك|الزمالك|ريال مدريد|مانشستر سيتي|مانشستر يونايتد|ليفربول|محمد صلاح|اولمبياد|فورمولا 1|nfl|nba|mlb|nhl|playoffs|touchdown|quarterback|super bowl|premier league|champions league|europa league|la liga|serie a|world cup|fifa|uefa|midfielder|goalkeeper|olympics|grand slam|wimbledon";
 const LEADERS = "ترامب|ترمب|روبيو|trump|vance|rubio";
 
 export const norm = (s) =>
@@ -33,6 +37,8 @@ const words = (list, flags = "u") => {
 const war = words(WAR);
 const economy = words(ECONOMY);
 const sport = words(SPORT);
+const maybeSport = words(MAYBE_SPORT);
+const district = /(حي|منطقه|شارع|كوبري|بنك) (الزمالك|ليفربول)/;
 const leaders = words(LEADERS);
 const prayer = words("صلاه|اذان|مواقيت");
 
@@ -64,11 +70,12 @@ export function classify(item) {
   const text = `${title} ${norm(item.summary)}`;
   const place = firstPlace(title) ?? (leaders.test(title) ? washington : firstPlace(text));
   const cats = [];
-  if (!sport.test(text)) {
+  const isSport = item.region === "sport" || (sport.test(title) && !district.test(title));
+  if (!isSport && !sport.test(text) && !maybeSport.test(text)) {
     if (war.test(title)) cats.push("war");
     if (economy.test(title) || item.source === "cnbc") cats.push("economy");
   }
-  cats.push(regionOf(place?.country, item.region));
+  cats.push(isSport ? "sport" : regionOf(place?.country, item.region));
   return {
     ...item,
     cats,

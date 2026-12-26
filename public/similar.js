@@ -16,15 +16,15 @@ export function tokens(title) {
 }
 
 const cache = new Map();
-function cached(title) {
+export function wordsOf(title) {
   if (!cache.has(title)) {
-    if (cache.size > 2000) cache.clear();
+    if (cache.size > 6000) cache.clear();
     cache.set(title, tokens(title));
   }
   return cache.get(title);
 }
 
-function alike(a, b) {
+export function alike(a, b) {
   let shared = 0;
   for (const word of a) if (b.has(word)) shared++;
   return shared >= 3 && shared / Math.min(a.size, b.size) >= 0.5;
@@ -37,7 +37,7 @@ export function related(story, items, arabic = (n) => (n.lang === "ar" ? n.title
     if (other.source === story.source || found.has(other.source)) continue;
     if (story.date && other.date && Math.abs(story.date - other.date) > 36 * 36e5) continue;
     const [a, b] = story.lang === other.lang ? [story.title, other.title] : [arabic(story), arabic(other)];
-    if (a && b && alike(cached(a), cached(b))) found.set(other.source, other);
+    if (a && b && alike(wordsOf(a), wordsOf(b))) found.set(other.source, other);
   }
   return [...found.values()];
 }

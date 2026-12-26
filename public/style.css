@@ -211,7 +211,8 @@ svg.icon { width: 22px; height: 22px; display: block; fill: none; stroke: curren
 
 /* الترحيب */
 #welcome { background: #050c16; color: #e8eff7; --mute: #a9bbcf; --line: #1d3049; --bg: #050c16; --ink: #e8eff7; --soft: #13263c; }
-#welcome canvas { display: block; width: 100%; height: 230px; touch-action: none; }
+#welcome .sky { position: relative; height: 250px; }
+#welcome canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #welcome .choices { display: flex; flex-direction: column; gap: 10px; padding: 6px 20px 0; }
 #welcome h1 { font-weight: 700; font-size: calc(26px * var(--t)); text-wrap: balance; }
 #welcome h2 { margin-top: 14px; font-size: calc(18px * var(--t)); }
@@ -244,3 +245,24 @@ svg.icon { width: 22px; height: 22px; display: block; fill: none; stroke: curren
   #cards h2 { font-size: calc(22px * var(--t)); }
 }
 @media (prefers-reduced-motion: reduce) { .busy [data-act="refresh"] svg { animation: none; } }
+
+/* الدولة اللي اتداس عليها في الخريطة */
+.here { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px; }
+.here h2 { display: flex; align-items: center; gap: 8px; font-size: calc(17px * var(--t)); color: #ffd27a; }
+.here b { min-width: 26px; padding: 0 8px; border-radius: 13px; background: #ffc043; color: #050c16; font-size: calc(14px * var(--t)); text-align: center; }
+.here button { min-height: 44px; padding: 0 16px; border-radius: 22px; background: #182b42; color: #c9d7e6; font-size: calc(14px * var(--t)); font-weight: 600; }
+
+/* قصة الخبر */
+.tale ol { margin: 14px 0 6px; padding: 0; list-style: none; }
+.tale li { position: relative; padding: 0 22px 18px 0; border-right: 2px solid var(--line); margin-right: 5px; }
+.tale li:last-child { border-color: transparent; padding-bottom: 4px; }
+.tale li::before { content: ""; position: absolute; right: -7px; top: 5px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); }
+.tale time { display: block; font-size: calc(14px * var(--t)); font-weight: 600; color: var(--mute); }
+.tale a { display: flex; flex-direction: column; gap: 2px; min-height: 44px; padding: 6px 0; }
+.tale .title { line-height: 1.6; }
+.tale .now { margin-top: 6px; padding: 10px 14px; border-radius: 14px; background: var(--soft); }
+
+/* بلّغ عن غلطة */
+.report .link { min-height: 44px; }
+.report .chips { flex-wrap: wrap; margin-top: 10px; }
+.report .chips a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--soft); font-size: calc(15px * var(--t)); font-weight: 600; }

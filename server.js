@@ -7,6 +7,7 @@ import rates from "./api/rates.js";
 const TYPES = {
   ".html": "text/html", ".css": "text/css", ".js": "text/javascript",
   ".json": "application/json", ".svg": "image/svg+xml", ".ttf": "font/ttf",
+  ".jpg": "image/jpeg", ".png": "image/png", ".bin": "application/octet-stream",
 };
 const port = process.env.PORT || 3000;
 
