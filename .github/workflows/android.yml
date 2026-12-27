@@ -51,7 +51,7 @@ jobs:
         if: steps.key.outputs.ready
         env:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle -p android assembleDirectRelease bundlePlayRelease --no-daemon
+        run: gradle -p android testDirectReleaseUnitTest assembleDirectRelease bundlePlayRelease --no-daemon
       - name: Check the signing key
         if: steps.key.outputs.ready
         env:

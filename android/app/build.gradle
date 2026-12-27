@@ -12,6 +12,12 @@ android {
         versionCode build
         versionName "1.0.$build"
         // المعالجات اللي في الموبايلات، عشان حجم الترجمة ميتكررش من غير لازمة
+        // ملف صوت المذيع: بينزل مرة واحدة على الموبايل. لو اتغير، اسم جديد ورقم الملف الجديد مع بعض
+        def voice = "voice-1"
+        buildConfigField "String", "VOICE_NAME", "\"$voice\""
+        buildConfigField "String", "VOICE_URL", "\"https://raw.githubusercontent.com/fhossam353-dot/world-news/main/voice/${voice}.zip\""
+        buildConfigField "String", "VOICE_SHA256", "\"c79474189c0edcb2c6e110011fb794a006bc6a91379fd60ee3a936320e056583\""
+        buildConfigField "long", "VOICE_BYTES", "34292699L"
         ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
     }
     packagingOptions { jniLibs { useLegacyPackaging true } }
@@ -58,5 +64,7 @@ android {
 
 dependencies {
     implementation "com.google.mlkit:translate:17.0.3"
+    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.23.2"
     playImplementation "com.google.android.play:app-update:2.1.0"
+    testImplementation "junit:junit:4.13.2"
 }

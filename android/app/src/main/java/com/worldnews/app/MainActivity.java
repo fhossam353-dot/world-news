@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
 
     private FrameLayout frame;
     private WebView web;
+    private VoicePack voicePack;
     private Speaker speaker;
     private ArabicTranslator translator;
     private ArticleView article;
@@ -55,7 +56,8 @@ public class MainActivity extends Activity {
             }
         }.attach(web);
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
-        speaker = new Speaker(this, (event, id) -> runOnUiThread(() -> spoken(event, id)));
+        voicePack = new VoicePack(this, (packState, percent) -> send("voice", json("state", packState, "percent", percent)));
+        speaker = new Speaker(this, voicePack, (event, id) -> runOnUiThread(() -> spoken(event, id)));
         translator = new ArabicTranslator();
         frame = insideSystemBars(web);
         setContentView(frame);
@@ -109,6 +111,12 @@ public class MainActivity extends Activity {
     protected void onStop() {
         visible = false;
         super.onStop();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN && !speaker.isReading()) NewsReader.release();
     }
 
     @Override
@@ -319,8 +327,28 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void speak(String lines) {
-            runOnUiThread(() -> speaker.speak(lines));
+        public void speak(String lines, String who, float speed) {
+            runOnUiThread(() -> speaker.speak(lines, who, speed));
+        }
+
+        @JavascriptInterface
+        public void setSpeed(float speed) {
+            runOnUiThread(() -> speaker.setSpeed(speed));
+        }
+
+        @JavascriptInterface
+        public boolean hasVoice() {
+            return voicePack.isReady();
+        }
+
+        @JavascriptInterface
+        public boolean downloadingVoice() {
+            return voicePack.isDownloading();
+        }
+
+        @JavascriptInterface
+        public void downloadVoice() {
+            runOnUiThread(voicePack::download);
         }
 
         @JavascriptInterface

@@ -47,9 +47,21 @@
 | `public/topics.js` | المواضيع اللي المستخدم بيتابعها |
 | `public/rates.js`, `public/rates.json` | أسعار الدولار والدهب |
 | `public/widget.js` | بيانات ويدجت الشاشة الرئيسية |
+| `public/voice.js` | اختيار صوت القراية وسرعته وتنزيل ملفه |
 | `public/native.js` | الترجمة والصوت والكلام مع أندرويد |
 | `android/` | تطبيق أندرويد |
 | `api/`, `server.js` | نسخة الويب |
+
+## صوت المذيع والمذيعة
+
+بيشتغل على الموبايل نفسه من غير نت. الملفات في `android/app/src/main/java/com/worldnews/app/`: `SpokenArabic` بيحول الأرقام لكلام والكلام لأصوات، و`NewsVoice` بيشغّل النموذج، و`NewsReader` بيشغّل الصوت، و`VoicePack` بينزل ملفه (حوالي 34 ميجا، من [`voice/voice-1.zip`](voice/voice-1.zip)) ويتأكد من بصمته.
+
+- [tiny-voca-arabic v2.1](https://huggingface.co/oddadmix/tiny-voca-arabic-v2.1) بينطق الكلام، من oddadmix ومبني على tiny-voca بتاع Muhammed Nazeem. رخصة Apache-2.0.
+- [CATT](https://github.com/abjadai/catt) بيشكّل النص، من Abjad AI. رخصة Apache-2.0.
+- [voca-arabic](https://github.com/mohammadaboulela/voca-arabic)، منه ملفات ONNX وطريقة تحويل الحروف لأصوات. رخصة Apache-2.0. الملفات اتصغرت (CATT لـ 8-bit والصوت لـ 16-bit) من غير أي تدريب.
+- [ONNX Runtime](https://onnxruntime.ai) من مايكروسوفت، رخصة MIT.
+
+الأصوات معمولة بالكمبيوتر، مش تسجيل لحد.
 
 ## الخريطة
 

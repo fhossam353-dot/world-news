@@ -84,33 +84,59 @@ export const translateFirst = (n) => {
 
 /* القراءة بالصوت */
 export const canSpeak = Boolean(app?.speak || window.speechSynthesis);
-export const speech = { queue: [], index: -1, error: "" };
+// waiting: دوست "اسمع" والصوت لسه بيجهز
+export const speech = { queue: [], index: -1, waiting: false, error: "" };
+export const voice = {
+  who: store.get("voice", "man"),
+  speed: store.get("speed", 1),
+  state: app?.hasVoice?.() ? "ready" : app?.downloadingVoice?.() ? "downloading" : "missing",
+  percent: 0,
+};
 
 function changed() {
   handlers.speaking?.();
 }
 on("speech", ({ state, id }) => {
-  if (state === "start") speech.index = Number(id);
+  if (state === "start") Object.assign(speech, { index: Number(id), waiting: false });
   else if (state === "done" && Number(id) === speech.queue.length - 1) speech.index = -1;
-  else if (state === "novoice") Object.assign(speech, { index: -1, error: "صوت العربي مش متثبت على الموبايل. ثبته من إعدادات تحويل النص لكلام." });
+  else if (state === "novoice") Object.assign(speech, { index: -1, error: "صوت الموبايل العربي مش متثبت. اختار صوت المذيع من المزيد." });
   else if (state === "failed") Object.assign(speech, { index: -1, error: "الموبايل مقدرش يقرا الأخبار." });
   changed();
 });
 
 export function speak(queue, from = 0) {
-  Object.assign(speech, { queue, index: from, error: "" });
+  Object.assign(speech, { queue, index: from, waiting: Boolean(app), error: "" });
   const lines = queue.slice(from).map((item, i) => ({ id: String(from + i), text: item.text }));
-  if (app?.speak) app.speak(JSON.stringify(lines));
+  if (app?.speak) app.speak(JSON.stringify(lines), voice.who, voice.speed);
   else {
     speechSynthesis.cancel();
     for (const { id, text } of lines) {
-      const line = Object.assign(new SpeechSynthesisUtterance(text), { lang: "ar" });
+      const line = Object.assign(new SpeechSynthesisUtterance(text), { lang: "ar", rate: voice.speed });
       line.onstart = () => window.appEvent("speech", { state: "start", id });
       line.onend = () => speech.index === Number(id) && window.appEvent("speech", { state: "done", id });
       speechSynthesis.speak(line);
     }
   }
   changed();
+}
+
+export function setVoice(who) {
+  voice.who = who;
+  store.set("voice", who);
+  changed();
+}
+
+export function setSpeed(speed) {
+  voice.speed = speed;
+  store.set("speed", speed);
+  if (app?.setSpeed) app.setSpeed(speed);
+  else if (speech.index >= 0) speak(speech.queue, speech.index);
+  changed();
+}
+
+export function downloadVoice() {
+  Object.assign(voice, { state: "downloading", percent: 0 });
+  app.downloadVoice();
 }
 
 export function stopSpeaking() {

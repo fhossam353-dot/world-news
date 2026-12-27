@@ -13,6 +13,7 @@ import { widgetData } from "./widget.js";
 import { shareCard } from "./sharecard.js";
 import { $, $$, el, icon, openSheet, closeSheet } from "./dom.js";
 import { day, when, ago, dayName, stories, readingTime } from "./time.js";
+import { listenTo, voiceSheet, voiceText, speedText } from "./voice.js";
 import { articleOf, retryArticle, renderText, forgetText, spokenText, markSpoken, applyReading, readingSheet, readingZoom } from "./reading.js";
 import {
   app, on, translation, startTranslation, setTranslation, translateAll, translateFirst, arabicTitle, titleOf, summaryOf, isTranslated,
@@ -566,7 +567,7 @@ const briefPlaying = () => Boolean(spoken) && speech.queue === spoken && speech.
 function listenBrief(list) {
   if (briefPlaying()) return stopSpeaking();
   spoken = linesOf(list);
-  speak(spoken, state.slide);
+  listenTo(spoken, state.slide);
 }
 
 function slideBy(by) {
@@ -587,11 +588,13 @@ function renderBrief(listenNow) {
   const n = list[state.slide];
   const title = n ? titleOf(n) : statusText(0) || "لسه مفيش أخبار كفاية للموجز.";
   const text = n ? summaryOf(n) : "";
+  const talking = briefPlaying() && !speech.waiting;
   $("#brief .marks").replaceChildren(...list.map((x, i) => el("button", { class: i <= state.slide ? "on" : undefined, "aria-label": `الخبر ${i + 1}`, "aria-current": i === state.slide ? "true" : undefined, onclick: () => slideBy(i - state.slide) }, el("i"))));
   $("#brief .bar").replaceChildren(
     ...[
       el("div", {}, el("strong", {}, "موجز النهارده"), el("span", {}, day.format(Date.now()))),
-      canSpeak && n && el("button", { class: "pill", onclick: () => listenBrief(list) }, icon(briefPlaying() ? "stop" : "listen"), briefPlaying() ? "وقّف" : "اسمعه"),
+      talking && el("button", { class: "pill speed", "aria-label": `الصوت والسرعة، ${speedText()}`, onclick: () => voiceSheet() }, speedText()),
+      canSpeak && n && el("button", { class: "pill", "aria-label": briefPlaying() ? "وقّف القراءة" : undefined, onclick: () => listenBrief(list) }, icon(briefPlaying() ? "stop" : "listen"), talking ? null : briefPlaying() ? "بيجهز" : "اسمعه"),
     ].filter(Boolean),
   );
   $("#brief .say").replaceChildren(...[n && el("span", { class: "number", "aria-hidden": "true" }, String(state.slide + 1)), el("h1", { dir: "auto", class: sizeOf(title), "aria-live": "polite" }, title)].filter(Boolean));
@@ -742,7 +745,7 @@ function listenStory(n) {
   const parts = spokenText(art, english);
   const body = parts.length ? parts : [{ text: english && !isTranslated(n) ? "" : summaryOf(n) }].filter((x) => x.text);
   const lines = [title && { text: title }, ...body].filter(Boolean).map((x) => ({ ...x, title: title ?? n.title }));
-  if (lines.length) speak(lines);
+  if (lines.length) listenTo(lines);
 }
 
 function renderTools(n) {
@@ -752,8 +755,11 @@ function renderTools(n) {
   $("#tools").replaceChildren(
     ...[
       tool("leave", "رجوع", () => leave("#news")),
-      tool(el("span", { class: "letters", "aria-hidden": "true" }, "أ", el("small", {}, "أ")), "الخط", () => readingSheet(isDark())),
-      canSpeak && (n.lang === "ar" || isTranslated(n)) && tool(playing ? "stop" : "listen", playing ? "وقّف" : "اسمع", () => listenStory(n)),
+      // وهو بيسمع، مكان "الخط" بيبقى للصوت والسرعة
+      playing
+        ? tool(el("span", { class: "letters speed", "aria-hidden": "true" }, speedText()), "السرعة", () => voiceSheet())
+        : tool(el("span", { class: "letters", "aria-hidden": "true" }, "أ", el("small", {}, "أ")), "الخط", () => readingSheet(isDark())),
+      canSpeak && (n.lang === "ar" || isTranslated(n)) && tool(playing ? "stop" : "listen", !playing ? "اسمع" : speech.waiting ? "بيجهز" : "وقّف", () => listenStory(n)),
       tool("save", isSaved ? "محفوظ" : "احفظ", () => toggleSaved(n), { "aria-pressed": String(isSaved) }),
       tool("share", "شارك", () => shareSheet(n)),
     ].filter(Boolean),
@@ -962,7 +968,7 @@ function renderSearch() {
 function listen() {
   if (speech.index >= 0) return stopSpeaking();
   const items = [...leads(visible()), ...visible()].filter((n, i, all) => arabicTitle(n) && all.indexOf(n) === i).slice(0, 15);
-  if (items.length) speak(items.map((n) => ({ title: titleOf(n), text: `${n.sourceName}. ${titleOf(n)}.` })));
+  if (items.length) listenTo(items.map((n) => ({ title: titleOf(n), text: `${n.sourceName}. ${titleOf(n)}.` })));
 }
 
 function renderPlayer() {
@@ -970,7 +976,9 @@ function renderPlayer() {
   const { view } = route();
   // الموجز وصفحة الخبر فيهم زرار الوقف بتاعهم
   $("#player").hidden = (!item && !speech.error) || (item && (view === "story" || (view === "brief" && briefPlaying())));
-  $("#player p").textContent = item ? item.title : speech.error;
+  $("#player p").textContent = !item ? speech.error : speech.waiting ? "الصوت بيجهز…" : item.title;
+  $("#player .speed").textContent = speedText();
+  $("#player .speed").hidden = !item;
   $("#player [data-play=next]").hidden = !item || speech.index >= speech.queue.length - 1;
 }
 on("speaking", () => {
@@ -981,6 +989,7 @@ on("speaking", () => {
     const n = findStory(url);
     if (n) renderTools(n);
   }
+  if (view === "more") renderMore();
   if (view === "brief") {
     if (briefPlaying()) state.slide = speech.index;
     renderBrief();
@@ -1112,6 +1121,7 @@ function renderMore() {
     state.brief.on && app?.enableAlerts && briefHour(),
     app?.canPinWidget?.() && line("grid", "ويدجت الأخبار", "ضيف آخر الأخبار على شاشة الموبايل الرئيسية", { onclick: () => app.pinWidget() }),
     el("div", { class: "item stack" }, el("i", { "aria-hidden": "true" }, icon("size")), el("div", {}, el("div", { class: "name" }, "حجم خط التطبيق"), el("div", { class: "meta" }, "خط المقال نفسه بيتغير من صفحة الخبر")), el("div", { class: "choice" }, SIZES.map(([name, size]) => el("button", { "aria-pressed": String(state.size === size), onclick: () => setSize(size) }, name)))),
+    canSpeak && line("listen", "صوت قراية الأخبار", voiceText(), { onclick: () => voiceSheet() }),
     setting("moon", "الوضع الليلي", "", isDark(), actions.theme),
     app?.startTranslator && setting("talk", "ترجمة الأخبار الإنجليزي", translationText(), translation.on, () => (setTranslation(!translation.on), render(), translate())),
     app?.startTranslator && translation.on && ["waiting", "failed"].includes(translation.state) && el("button", { class: "wide second", onclick: translateNow }, "نزّل ملف الترجمة دلوقتي"),
@@ -1126,6 +1136,7 @@ function renderMore() {
       el("p", {}, "الموبايل بيتصل بمواقع الأخبار مباشرة، فكل موقع بيشوف عنوان الإنترنت بتاعك زي أي زيارة عادية."),
       el("p", {}, "الترجمة بتحصل على الموبايل والنصوص مش بتتبعت لحد، بس أداة الترجمة من جوجل بتبعتلها بيانات تشغيل زي نوع الموبايل وسرعة الأداء ورقم تثبيت عشوائي."),
       el("p", {}, "لما تفتح خبر، الموبايل بيجيب صفحة المقال من موقعها ويعرض كلامها وصورها بتصميم التطبيق. الموقع بيشوف الزيارة، والمقال مش بيتبعت لحد تاني."),
+      app?.speak && el("p", {}, "صوت المذيع والمذيعة بيشتغل على الموبايل نفسه، والنص مش بيتبعت لحد. ملفه بينزل مرة واحدة من صفحة المشروع على GitHub. لو اخترت صوت الموبايل، ده تبع إعدادات الموبايل وممكن يستخدم النت."),
       el("p", {}, "أسعار الدولار والدهب بتيجي من exchangerate-api.com وxaus.com لما تفتح قسم الاقتصاد."),
       el("p", {}, "لما تبلّغ عن غلطة، الإيميل بيتبعت من عندك إنت وبعد ما تشوفه، والتطبيق مش بيبعت حاجة لوحده."),
     ),
@@ -1313,6 +1324,7 @@ $("#q").addEventListener("input", (e) => {
   renderSearch();
 });
 $("#player").append(
+  el("button", { class: "round speed", dir: "ltr", "aria-label": "الصوت والسرعة", onclick: () => voiceSheet() }),
   el("button", { class: "round", "data-play": "next", "aria-label": "الخبر اللي بعده", onclick: () => speak(speech.queue, speech.index + 1) }, icon("next")),
   el("button", { class: "round", "aria-label": "وقّف القراءة", onclick: () => ((speech.error = ""), stopSpeaking()) }, icon("stop")),
 );
