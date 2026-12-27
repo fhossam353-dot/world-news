@@ -40,6 +40,9 @@ const ask = (text) =>
     app.translate(id, text);
   });
 
+// ترجمة نص واحد، والمقال المفتوح بيستخدمها فقرة فقرة
+export const translateText = (text) => (app?.translate && translation.on && translation.state === "ready" ? ask(text) : Promise.resolve(""));
+
 const textOf = (n) => (translation.on ? (texts[n.url] ?? n.arabic) : null);
 export const arabicTitle = (n) => (n.lang === "ar" ? n.title : textOf(n)?.[0] || null);
 export const titleOf = (n) => arabicTitle(n) ?? n.title;

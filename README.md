@@ -1,6 +1,6 @@
 # أخبار العالم
 
-تطبيق أندرويد بالعربي بيجمع أخبار العالم من 38 مصدر ويترجم الإنجليزي منها للعربي، ويعرضها على صورة حقيقية للأرض بتلف لمكان الخبر، أو كروت، أو قايمة.
+تطبيق أندرويد بالعربي بيجمع أخبار العالم من 38 مصدر ويترجم الإنجليزي منها للعربي، ويعرضها على صورة حقيقية للأرض بتلف لمكان الخبر. المقال كله بيتقري جوه التطبيق بتصميمه.
 
 - الرابط الثابت للتنزيل: https://github.com/fhossam353-dot/world-news/releases/latest/download/world-news.apk
 - [كل النسخ](https://github.com/fhossam353-dot/world-news/releases)
@@ -35,7 +35,12 @@
 | `public/places.js` | كل دول العالم وكلمات البحث بتاعتها، والدول العربية والأوروبية |
 | `public/similar.js` | معرفة نفس الخبر عند أكتر من مصدر |
 | `public/alerts.js`, `public/background.js` | اختيار خبر الإشعار والتطبيق مقفول |
-| `public/globe.js`, `public/earth.js` | الكرة والزوم واللمس، وصورة الأرض بـ WebGL |
+| `public/globe.js`, `public/earth.js` | الأرض: كرة بتتلف باللمس، أو أفق من الفضا، أو صورة ثابتة. وصورتها بـ WebGL |
+| `public/places/`, `tools/stamps.mjs` | صورة قمر صناعي صغيرة لكل دولة، والأداة اللي بتعملها |
+| `public/reader.js` | بيطلع كلام المقال وصوره من صفحة الموقع |
+| `public/reading.js` | صفحة القراءة: العرض والترجمة وشكل الخط والصفحة |
+| `public/dom.js`, `public/time.js` | الأيقونات والورقة اللي بتطلع من تحت، والمواعيد |
+| `public/vendor/readability.js` | [Mozilla Readability](https://github.com/mozilla/readability)، أداة وضع القراءة بتاعة فايرفوكس، رخصة Apache-2.0، ومن غير أي تعديل |
 | `public/map.js`, `tools/map.py` | قراءة الحدود والأسماء، والأداة اللي بتعمل ملفاتها |
 | `public/heat.js` | أخبار الحروب لآخر 7 أيام لخريطة الحروب |
 | `public/archive.js` | عناوين آخر أسبوعين، وقصة الخبر يوم بيوم |
@@ -44,7 +49,7 @@
 | `public/widget.js` | بيانات ويدجت الشاشة الرئيسية |
 | `public/native.js` | الترجمة والصوت والكلام مع أندرويد |
 | `android/` | تطبيق أندرويد |
-| `api/feed.js`, `server.js` | نسخة الويب |
+| `api/`, `server.js` | نسخة الويب |
 
 ## الخريطة
 
@@ -58,4 +63,4 @@
     npm start      # http://localhost:3000
     npm test
 
-الخطوط بتتضاف وقت بناء الـ APK بس، فنسخة الويب بتظهر بخط الجهاز.
+الخطوط (Beiruti وNoto Naskh Arabic) بتتضاف وقت بناء الـ APK بس، فنسخة الويب بتظهر بخط الجهاز.

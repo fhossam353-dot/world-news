@@ -25,7 +25,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 
-/** بيقدم ملفات public/ لأي WebView في التطبيق، وبيجيب خلاصات الأخبار من مواقعها مباشرة. */
+/** بيقدم ملفات public/ لأي WebView في التطبيق، وبيجيب خلاصات الأخبار والمقالات من مواقعها مباشرة. */
 class AppFiles extends WebViewClient {
     // نطاق محجوز من جوجل للملفات اللي جوه التطبيق، مبيطلعش على النت
     static final String HOST = "appassets.androidplatform.net";
@@ -100,6 +100,7 @@ class AppFiles extends WebViewClient {
             String url = feeds.get(String.valueOf(uri.getQueryParameter("id")));
             return url == null ? missing() : new WebResourceResponse("text/plain", null, new WebStream(url));
         }
+        if (path.equals("api/article")) return article(uri.getQueryParameter("url"));
         if (path.equals("api/rates")) {
             String url = rates.get(String.valueOf(uri.getQueryParameter("id")));
             return url == null ? missing() : new WebResourceResponse("application/json", "utf-8", new WebStream(url));
@@ -113,6 +114,14 @@ class AppFiles extends WebViewClient {
         } catch (IOException e) {
             return missing();
         }
+    }
+
+    /** صفحة المقال من موقعها، كنص عادي. reader.js بياخد منها الكلام والصور بس، ومفيش كود منها بيشتغل. */
+    private WebResourceResponse article(String url) {
+        if (url != null && url.startsWith("http://")) url = "https://" + url.substring(7);
+        if (url == null || !url.startsWith("https://") || HOST.equals(Uri.parse(url).getHost())) return missing();
+        String agent = WebSettings.getDefaultUserAgent(context) + " WorldNews/" + BuildConfig.VERSION_NAME;
+        return new WebResourceResponse("text/plain", null, new WebStream(url, agent));
     }
 
     private static WebResourceResponse missing() {
@@ -133,17 +142,24 @@ class AppFiles extends WebViewClient {
         if (path.endsWith(".ttf")) return "font/ttf";
         if (path.endsWith(".jpg")) return "image/jpeg";
         if (path.endsWith(".png")) return "image/png";
+        if (path.endsWith(".webp")) return "image/webp";
         return "application/octet-stream";
     }
 
     /** بيفتح الاتصال مع أول قراءة، عشان كل المصادر تتحمل مع بعض مش ورا بعض. */
     private static class WebStream extends InputStream {
         private final String url;
+        private final String agent;
         private HttpURLConnection connection;
         private InputStream in;
 
         WebStream(String url) {
+            this(url, "WorldNews/1.0 (RSS reader)");
+        }
+
+        WebStream(String url, String agent) {
             this.url = url;
+            this.agent = agent;
         }
 
         private InputStream source() throws IOException {
@@ -151,7 +167,7 @@ class AppFiles extends WebViewClient {
                 connection = (HttpURLConnection) new URL(url).openConnection();
                 connection.setConnectTimeout(10000);
                 connection.setReadTimeout(10000);
-                connection.setRequestProperty("User-Agent", "WorldNews/1.0 (RSS reader)");
+                connection.setRequestProperty("User-Agent", agent);
                 if (connection.getResponseCode() != 200) throw new IOException("HTTP " + connection.getResponseCode());
                 in = connection.getInputStream();
             }

@@ -4,76 +4,94 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>أخبار العالم</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:">
+  <meta name="referrer" content="no-referrer">
   <link rel="stylesheet" href="style.css">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg">
 </head>
 <body>
   <main id="views">
-    <section id="globe" class="view" hidden>
-      <div class="sky">
-        <canvas role="img" aria-label="خريطة العالم وعليها أماكن الأخبار"></canvas>
+    <section id="news" class="view" hidden>
+      <div class="hero space">
+        <canvas aria-hidden="true"></canvas>
         <header class="bar">
-          <div><h1>أخبار العالم</h1><div class="date"></div></div>
+          <strong>أخبار العالم</strong>
           <div class="tools">
             <button class="round" data-act="search" aria-label="بحث"></button>
             <button class="round" data-act="listen" aria-label="اسمع الأخبار"></button>
-            <button class="round" data-act="refresh" aria-label="تحديث الأخبار"></button>
           </div>
         </header>
-        <div class="zoom"></div>
+        <div class="say"></div>
+        <div class="under"></div>
       </div>
-      <div class="sheet">
-        <nav class="chips" aria-label="الأقسام"></nav>
-        <div class="here" hidden></div>
-        <p class="status" role="status"></p>
-        <div class="heat" hidden></div>
-        <div class="rows"></div>
-      </div>
-    </section>
-
-    <section id="cards" class="view" hidden></section>
-
-    <section id="list" class="view" hidden>
-      <div class="top">
-        <header class="bar">
-          <div><h1>أخبار العالم</h1><div class="date"></div></div>
-          <div class="tools">
-            <button class="round" data-act="search" aria-label="بحث"></button>
-            <button class="round" data-act="listen" aria-label="اسمع الأخبار"></button>
-            <button class="round" data-act="refresh" aria-label="تحديث الأخبار"></button>
-          </div>
-        </header>
-        <form class="search" role="search" hidden>
-          <input type="search" id="q" placeholder="دوّر على خبر أو بلد أو مصدر" aria-label="بحث في الأخبار" autocomplete="off">
-        </form>
-        <div class="lead"></div>
-      </div>
-      <nav class="chips" aria-label="الأقسام"></nav>
-      <div class="body">
+      <nav class="sections lines" aria-label="الأقسام"></nav>
+      <div class="feed">
+        <div class="fresh"><p class="status" role="status"></p><button data-act="refresh" aria-label="تحديث الأخبار"></button></div>
         <div class="rates" hidden></div>
-        <div class="follow"></div>
-        <h2></h2>
+        <div class="rows"></div>
+      </div>
+    </section>
+
+    <section id="map" class="view space" hidden>
+      <canvas role="img" aria-label="خريطة العالم وعليها أماكن الأخبار"></canvas>
+      <div class="over">
+        <a class="find" href="#search"></a>
+        <nav class="sections pills" aria-label="الأقسام"></nav>
+      </div>
+      <div class="zoom"></div>
+      <div class="drawer">
+        <button class="grip" aria-label="كبّر القايمة أو صغّرها"></button>
+        <div class="here"></div>
+        <div class="heat" hidden></div>
         <p class="status" role="status"></p>
         <div class="rows"></div>
       </div>
     </section>
 
-    <section id="story" class="view" hidden></section>
-    <section id="saved" class="view page" hidden></section>
-    <section id="welcome" class="view" hidden>
+    <section id="brief" class="view space" hidden>
+      <canvas aria-hidden="true"></canvas>
+      <button class="side before" aria-label="الخبر اللي قبله"></button>
+      <button class="side after" aria-label="الخبر اللي بعده"></button>
+      <div class="marks"></div>
+      <header class="bar"></header>
+      <div class="say"></div>
+      <div class="under"></div>
+    </section>
+
+    <section id="story" class="view" hidden>
+      <div class="place space"></div>
+      <article>
+        <header></header>
+        <div class="text"></div>
+        <div class="rest"></div>
+      </article>
+      <div class="done"><i></i></div>
+    </section>
+
+    <section id="search" class="view page" hidden>
+      <form role="search">
+        <button type="button" class="round" data-act="leave" aria-label="رجوع"></button>
+        <input type="search" id="q" placeholder="دوّر على بلد أو خبر أو مصدر" aria-label="بحث في الأخبار" autocomplete="off">
+      </form>
+      <div class="found"></div>
+    </section>
+
+    <section id="welcome" class="view space" hidden>
       <div class="sky"><canvas aria-hidden="true"></canvas></div>
       <div class="choices"></div>
     </section>
+    <section id="saved" class="view page" hidden></section>
     <section id="topicpage" class="view page" hidden></section>
-    <section id="brief" class="view page" hidden></section>
     <section id="more" class="view page" hidden></section>
     <section id="sources" class="view page" hidden></section>
   </main>
+  <div id="fade"></div>
   <div id="player" hidden><p role="status"></p></div>
-  <nav id="tabs" aria-label="طرق العرض"></nav>
-  <section id="update" role="alertdialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-text" hidden>
+  <nav id="tabs" class="dock" aria-label="صفحات التطبيق"></nav>
+  <div id="tools" class="dock" role="toolbar" aria-label="أدوات القراءة" hidden></div>
+  <div id="sheet" hidden><button class="veil" aria-label="اقفل"></button><section role="dialog" aria-modal="true"></section></div>
+  <section id="update" class="space" role="alertdialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-text" hidden>
     <img src="icon.svg" alt="" width="104" height="104">
     <h2 id="update-title">في تحديث جديد</h2>
     <p id="update-text"></p>

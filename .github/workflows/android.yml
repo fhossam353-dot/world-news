@@ -34,11 +34,10 @@ jobs:
           mkdir -p public/fonts
           base=https://raw.githubusercontent.com/google/fonts/main/ofl
           get() { curl -fsSL --retry 3 -o "public/fonts/$1" "$base/$2"; }
-          get Alexandria.ttf 'alexandria/Alexandria%5Bwght%5D.ttf'
-          get PlexArabic-Regular.ttf ibmplexsansarabic/IBMPlexSansArabic-Regular.ttf
-          get PlexArabic-SemiBold.ttf ibmplexsansarabic/IBMPlexSansArabic-SemiBold.ttf
-          get Alexandria-OFL.txt alexandria/OFL.txt
-          get PlexArabic-OFL.txt ibmplexsansarabic/OFL.txt
+          get Beiruti.ttf 'beiruti/Beiruti%5Bwght%5D.ttf'
+          get NotoNaskhArabic.ttf 'notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf'
+          get Beiruti-OFL.txt beiruti/OFL.txt
+          get NotoNaskhArabic-OFL.txt notonaskharabic/OFL.txt
       - uses: actions/setup-java@v5
         if: steps.key.outputs.ready
         with:

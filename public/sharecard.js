@@ -1,9 +1,10 @@
 import { CATEGORIES } from "./news.js";
-import { SCENES } from "./scenes.js";
+import { Globe } from "./globe.js";
+import { loadMap } from "./map.js";
 
 const W = 1080;
 const H = 1350;
-const ART = 640;
+const EDGE = 72;
 
 function wrap(g, text, width) {
   const lines = [];
@@ -18,60 +19,60 @@ function wrap(g, text, width) {
   return [...lines, line];
 }
 
-async function picture(scene) {
-  const svg = scene.art.replace("<svg", `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${ART}"`);
-  const image = new Image();
-  image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
-  await image.decode();
-  return image;
-}
+const font = (weight, size) => `${weight} ${size}px Beiruti, Tahoma, sans-serif`;
 
-// بترسم الخبر على صورة 1080×1350 وترجعها data URL
-export async function shareCard({ title, source, cat, rtl }) {
-  const scene = SCENES[cat];
-  await document.fonts.ready;
-  const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
+// الخبر على صورة 1080×1350 بنفس شكل التطبيق: العنوان في السما، ومكان الخبر تحته منور. بترجع data URL
+export async function shareCard({ title, source, cat, place, name }) {
+  const [map] = await Promise.all([loadMap().catch(() => null), document.fonts.ready]);
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = `position:fixed;left:-${W}px;top:0;width:${W / 2}px;height:${H / 2}px`;
+  document.body.append(canvas);
+  const rtl = /[\u0600-\u06ff]/.test(title);
   const g = canvas.getContext("2d");
-  g.fillStyle = scene.ground;
-  g.fillRect(0, 0, W, H);
-  g.drawImage(await picture(scene), 0, 0, W, ART);
-  g.textBaseline = "middle";
-  g.direction = "rtl";
-  g.textAlign = "right";
-
-  g.font = "600 34px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
-  const tag = CATEGORIES[cat].name;
-  const tagWidth = g.measureText(tag).width + 60;
-  g.fillStyle = scene.accent;
-  g.beginPath();
-  if (g.roundRect) g.roundRect(W - 72 - tagWidth, ART + 36, tagWidth, 62, 31);
-  else g.rect(W - 72 - tagWidth, ART + 36, tagWidth, 62);
-  g.fill();
-  g.fillStyle = "#14100c";
-  g.fillText(tag, W - 72 - 30, ART + 68);
-
-  let size = 78;
+  g.wordSpacing = "10px";
+  let size = 96;
   let lines;
   do {
-    g.font = `700 ${size}px Alexandria, Tahoma, sans-serif`;
-    lines = wrap(g, title, W - 144);
     size -= 4;
-  } while (size > 34 && lines.length * (size + 4) * 1.42 > 400);
-  size += 4;
+    g.font = font(800, size);
+    lines = wrap(g, title, W - EDGE * 2);
+  } while (size > 40 && lines.length * size * 1.18 > 460);
+  const text = 190;
+  const limb = Math.max(480, text + lines.length * size * 1.18 + 40);
+
+  const globe = new Globe(canvas, { still: true, ratio: 2, horizon: { limb: limb / 2, aim: (limb + (H - limb) * 0.42) / 2 } });
+  globe.map = map;
+  globe.resize();
+  globe.aim(place, false);
+  globe.paint();
+
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = "destination-over";
+  g.fillStyle = "#04080f";
+  g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = "source-over";
+  const shade = g.createLinearGradient(0, H - 300, 0, H);
+  shade.addColorStop(0, "rgba(4,8,15,0)");
+  shade.addColorStop(0.6, "rgba(4,8,15,.9)");
+  g.fillStyle = shade;
+  g.fillRect(0, H - 300, W, 300);
+
+  g.textBaseline = "middle";
+  const write = (words, x, y, weight, px, color, side = "right") => {
+    g.direction = "rtl";
+    g.textAlign = side;
+    g.font = font(weight, px);
+    g.fillStyle = color;
+    g.fillText(words, x, y);
+  };
+  write(name ?? CATEGORIES[cat].name, W - EDGE, 130, 700, 48, "#ffb92e");
+  g.font = font(800, size);
   g.fillStyle = "#fff";
   g.direction = rtl ? "rtl" : "ltr";
   g.textAlign = rtl ? "right" : "left";
-  lines.slice(0, 9).forEach((line, i) => g.fillText(line, rtl ? W - 72 : 72, ART + 160 + size * 0.7 + i * size * 1.42));
-
-  g.fillStyle = "rgba(255,255,255,.22)";
-  g.fillRect(72, H - 128, W - 144, 2);
-  g.direction = "rtl";
-  g.fillStyle = "#fff";
-  g.textAlign = "right";
-  g.font = "700 36px Alexandria, Tahoma, sans-serif";
-  g.fillText("أخبار العالم", W - 72, H - 68);
-  g.textAlign = "left";
-  g.font = "400 32px 'IBM Plex Sans Arabic', Tahoma, sans-serif";
-  g.fillText(`المصدر: ${source}`, 72, H - 68);
+  lines.slice(0, 9).forEach((line, i) => g.fillText(line, rtl ? W - EDGE : EDGE, text + size * 0.62 + i * size * 1.18));
+  write("أخبار العالم", W - EDGE, H - 74, 800, 50, "#fff");
+  write(`المصدر: ${source}`, EDGE, H - 74, 600, 40, "#c3d0df", "left");
+  canvas.remove();
   return canvas.toDataURL("image/jpeg", 0.9);
 }

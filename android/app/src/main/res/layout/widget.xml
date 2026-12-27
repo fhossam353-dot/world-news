@@ -24,7 +24,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="أخبار العالم"
-            android:textColor="#FFC043"
+            android:textColor="#FFB92E"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -32,7 +32,7 @@
             android:id="@+id/time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#A9BBCF"
+            android:textColor="#C3D0DF"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -88,7 +88,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#A9BBCF"
+                android:textColor="#C3D0DF"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
@@ -134,7 +134,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#A9BBCF"
+                android:textColor="#C3D0DF"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
@@ -180,7 +180,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#A9BBCF"
+                android:textColor="#C3D0DF"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
@@ -226,7 +226,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#A9BBCF"
+                android:textColor="#C3D0DF"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
@@ -272,7 +272,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#A9BBCF"
+                android:textColor="#C3D0DF"
                 android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>

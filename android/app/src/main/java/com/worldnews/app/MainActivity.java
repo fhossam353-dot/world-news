@@ -119,9 +119,15 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (article != null) article.back();
-        else if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        if (article != null) {
+            article.back();
+            return;
+        }
+        web.evaluateJavascript("!!(window.appBack&&appBack())", handled -> {
+            if ("true".equals(handled) || isDestroyed()) return;
+            if (web.canGoBack()) web.goBack();
+            else super.onBackPressed();
+        });
     }
 
     @Override

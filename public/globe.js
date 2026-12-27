@@ -14,11 +14,21 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const point = ({ lon, lat }) => [Math.cos(lat * RAD) * Math.cos(lon * RAD), Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD)];
 
+/*
+ * تلات أشكال:
+ * - كرة بتتلف باللمس (صفحة الخريطة). frame بيحدد مكانها لو في حاجة مغطية جزء من الشاشة
+ * - أفق (horizon): الأرض من الفضا والدولة في النص، ومفيش لمس. limb هو أول الأرض وaim مكان الدولة، بالبكسل
+ * - صورة ثابتة (still): بتترسم مرة واحدة على الـ canvas نفسه وبتتحرك مع الصفحة
+ */
 export class Globe {
-  constructor(canvas, { onPick = () => {}, onCountry = null } = {}) {
+  constructor(canvas, { onPick = () => {}, onCountry = null, frame = null, horizon = null, still = false, ratio = 0 } = {}) {
     this.canvas = canvas;
     this.onPick = onPick;
     this.onCountry = onCountry;
+    this.frame = frame;
+    this.horizon = horizon;
+    this.still = still;
+    this.fixed = ratio;
     this.view = { lon: 28, lat: 24 };
     this.spots = [];
     this.selected = null;
@@ -36,8 +46,9 @@ export class Globe {
       },
       (e) => console.warn("map:", e.message),
     );
+    if (horizon || still) return;
     canvas.addEventListener("pointerdown", (e) => {
-      cancelAnimationFrame(this.frame);
+      cancelAnimationFrame(this.moving);
       canvas.setPointerCapture(e.pointerId);
       this.fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
       this.grab(this.fingers.size > 1);
@@ -57,7 +68,7 @@ export class Globe {
       "wheel",
       (e) => {
         e.preventDefault();
-        cancelAnimationFrame(this.frame);
+        cancelAnimationFrame(this.moving);
         this.zoomAt({ x: e.offsetX, y: e.offsetY }, this.zoom * Math.exp(-e.deltaY / 400));
       },
       { passive: false },
@@ -117,9 +128,9 @@ export class Globe {
       lat *= slow;
       this.view = { lon: this.view.lon + lon * passed, lat: clampLat(this.view.lat + lat * passed) };
       this.draw();
-      if (Math.hypot(lon, lat) > 0.12 * this.degrees()) this.frame = requestAnimationFrame(step);
+      if (Math.hypot(lon, lat) > 0.12 * this.degrees()) this.moving = requestAnimationFrame(step);
     };
-    this.frame = requestAnimationFrame(step);
+    this.moving = requestAnimationFrame(step);
   }
 
   degrees() {
@@ -159,11 +170,17 @@ export class Globe {
   resize() {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
-    this.ratio = Math.min(3, window.devicePixelRatio || 1);
+    const ratio = this.fixed || Math.min(3, window.devicePixelRatio || 1);
+    // الصورة الثابتة اللي اترسمت خلاص مش محتاجة تترسم تاني لما الصفحة تظهر
+    if (this.still && this.done && this.size.w === w && this.size.h === h) return;
+    this.ratio = ratio;
     this.canvas.width = w * this.ratio;
     this.canvas.height = h * this.ratio;
-    this.size = { w, h, cx: w / 2, cy: h * 0.56, r: Math.min(w * 0.44, h * 0.42) };
+    if (this.horizon) this.size = { w, h, cx: w / 2, cy: h, r: 100, room: w };
+    else this.size = { w, h, cx: w / 2, cy: h * 0.56, r: Math.min(w * 0.44, h * 0.42), room: Math.min(w, h), ...this.frame?.(w, h) };
+    if (this.place) this.aim(this.place, false);
     this.paint();
+    this.onSize?.();
   }
 
   setSpots(spots) {
@@ -183,12 +200,36 @@ export class Globe {
   // بيروح للدولة ويقرّب لحد ما تبان كلها، ولو المستخدم مقرّب أكتر بيسيب الزوم زي ما هو
   visit(country) {
     this.land = country.code;
-    const fit = Math.min(this.size.w, this.size.h) / 2 / (Math.max(3, country.size) * RAD * this.size.r);
+    const fit = this.size.room / 2 / (Math.max(3, country.size) * RAD * this.size.r);
     this.fly({ lon: country.lon, lat: clampLat(country.lat) }, this.limit(Math.max(this.zoom, Math.min(fit, 5))));
   }
 
-  fly(to, zoom = this.zoom, time = 900) {
-    cancelAnimationFrame(this.frame);
+  // للصورة الثابتة: المكان في النص
+  show(place, zoom) {
+    Object.assign(this, { view: { lon: place.lon, lat: clampLat(place.lat) }, land: place.code, zoom });
+    this.draw();
+  }
+
+  // وضع الأفق: بيروح لمكان، والبعد حسب حجم الدولة (size، بالدرجات) عشان تبان كلها
+  aim(place, move = true) {
+    this.place = place;
+    this.land = place.code ?? null;
+    if (!this.size) return;
+    const { w } = this.size;
+    const { limb, aim } = this.horizon;
+    const size = place.size ?? 9;
+    const wide = clamp((w * 0.55) / (Math.max(1, size) * RAD), w * 1.15, w * (size < 4 ? 3 : 2.15));
+    const angle = Math.asin(clamp((limb + wide - aim) / wide, 0, 1)) / RAD;
+    const to = { lon: place.lon, lat: clampLat(place.lat - angle) };
+    const zoom = this.limit(wide / this.size.r);
+    if (move && this.seen) return this.fly(to, zoom, 1500, (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2));
+    this.view = to;
+    this.zoom = zoom;
+    this.draw();
+  }
+
+  fly(to, zoom = this.zoom, time = 900, curve = (k) => 1 - (1 - k) ** 3) {
+    cancelAnimationFrame(this.moving);
     if (calm()) {
       this.view = to;
       return this.setZoom(zoom);
@@ -200,12 +241,13 @@ export class Globe {
     const step = (t) => {
       start ??= t;
       const k = Math.min(1, (t - start) / time);
-      const ease = 1 - (1 - k) ** 3;
+      const ease = curve(k);
       this.view = { lon: from.lon + turn * ease, lat: from.lat + (to.lat - from.lat) * ease };
       this.setZoom(Math.exp(near + (Math.log(zoom) - near) * ease));
-      if (k < 1) this.frame = requestAnimationFrame(step);
+      this.flying = k < 1;
+      if (k < 1) this.moving = requestAnimationFrame(step);
     };
-    this.frame = requestAnimationFrame(step);
+    this.moving = requestAnimationFrame(step);
   }
 
   /* التحويل بين الخريطة والشاشة */
@@ -268,22 +310,33 @@ export class Globe {
     this.asked = undefined;
     if (!this.size || !this.canvas.clientWidth) return;
     const g = this.canvas.getContext("2d");
-    const { w, h, cx, cy } = this.size;
     const r = this.size.r * this.zoom;
+    if (this.horizon) this.size.cy = this.horizon.limb + r;
+    const { w, h, cx, cy } = this.size;
     const axes = this.axes();
-    earth().under(this.canvas);
+    if (!this.still) {
+      earth().under(this.canvas);
+      Globe.live = this;
+    }
     g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     g.clearRect(0, 0, w, h);
     if (!earth().draw({ width: w, height: h, cx, cy, r, zoom: this.zoom, ...axes })) this.plain(g, cx, cy, r);
+    else if (this.still) g.drawImage(earth().canvas, 0, 0, w, h);
+    this.seen = earth().ready;
     if (this.map) this.lines(g, axes, r);
     const active = this.spots.find((s) => s.name === this.selected);
     for (const spot of this.spots) if (spot.heat) this.heat(g, spot, axes);
     const shown = [...this.spots.filter((s) => s !== active).reverse(), active].filter(Boolean).map((spot) => ({ spot, ...this.project(spot.at, axes) }));
     const visible = shown.filter((p) => p.z > 0.05 && this.inView(p, 40));
     for (const { spot, x, y } of visible) this.dot(g, spot, x, y, spot === active);
-    this.names(g, axes, visible, active);
+    if (!this.horizon && !this.still) this.names(g, axes, visible, active);
+    // الصورة الثابتة استلفت رسمة الأرض، فالكرة اللي قدام المستخدم بتترسم تاني في نفس اللحظة
+    if (this.still) {
+      this.done = this.seen && Boolean(this.map);
+      return Globe.live?.paint();
+    }
     const top = visible.find((p) => p.spot === active);
-    if (top) this.label(g, top.x, top.y, active.count > 1 ? `${active.name} (${active.count})` : active.name);
+    if (top && !this.horizon) this.label(g, top.x, top.y, active.count > 1 ? `${active.name} (${active.count})` : active.name);
   }
 
   inView(p, edge) {
@@ -305,7 +358,7 @@ export class Globe {
 
   lines(g, { east, north, front }, r) {
     const { w, h, cx, cy } = this.size;
-    const { points, chunks } = this.map.levels[this.zoom < 2 ? 0 : this.zoom < 5 ? 1 : 2];
+    const { points, chunks } = this.map.levels[this.zoom < 2 || (this.horizon && this.flying) ? 0 : this.zoom < 5 ? 1 : 2];
     // أبعد زاوية باينة من نص الشاشة
     const corner = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)) / r;
     const wide = corner >= 1 ? Math.PI / 2 : Math.asin(corner);
@@ -396,7 +449,7 @@ export class Globe {
     g.lineJoin = "round";
     g.strokeStyle = HALO;
     const write = (text, x, y, size, weight, color, under = 0) => {
-      const font = `${weight} ${size}px "IBM Plex Sans Arabic", Tahoma, sans-serif`;
+      const font = `${weight} ${size}px Beiruti, Tahoma, sans-serif`;
       const id = `${size}${weight}${text}`;
       g.font = font;
       if (!this.widths.has(id)) this.widths.set(id, g.measureText(text).width);
@@ -450,7 +503,7 @@ export class Globe {
   }
 
   label(g, x, y, text) {
-    g.font = "600 15px Alexandria, Tahoma, sans-serif";
+    g.font = "700 18px Beiruti, Tahoma, sans-serif";
     g.direction = "rtl";
     g.textAlign = "center";
     g.textBaseline = "middle";
