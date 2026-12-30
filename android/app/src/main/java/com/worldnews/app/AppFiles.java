@@ -24,16 +24,19 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** بيقدم ملفات public/ لأي WebView في التطبيق، وبيجيب خلاصات الأخبار والمقالات من مواقعها مباشرة. */
 class AppFiles extends WebViewClient {
     // نطاق محجوز من جوجل للملفات اللي جوه التطبيق، مبيطلعش على النت
     static final String HOST = "appassets.androidplatform.net";
     static final String ROOT = "https://" + HOST + "/";
+    static final String FEED_AGENT = "WorldNews/1.0 (RSS reader)";
 
     private final Context context;
     private final Map<String, String> feeds = new HashMap<>();
     private final Map<String, String> rates = new HashMap<>();
+    private final FeedFetcher fetcher = new FeedFetcher();
 
     AppFiles(Context context) {
         this.context = context;
@@ -72,6 +75,17 @@ class AppFiles extends WebViewClient {
         web.setWebViewClient(this);
     }
 
+    /** بينزل خلاصة مصدر، وبعد done(true) الصفحة تطلبها من api/feed فتلاقيها جاهزة. */
+    void getFeed(String id, Consumer<Boolean> done) {
+        String url = feeds.get(id);
+        if (url == null) done.accept(false);
+        else fetcher.get(id, url, done);
+    }
+
+    void close() {
+        fetcher.close();
+    }
+
     /** الروابط الخارجية: الشاشة بتفتحها في المتصفح، والفحص اللي في الخلفية بيتجاهلها. */
     void openOutside(Uri uri) {}
 
@@ -97,7 +111,10 @@ class AppFiles extends WebViewClient {
         if (!HOST.equals(uri.getHost())) return null;
         String path = uri.getPath() == null ? "" : uri.getPath().substring(1);
         if (path.equals("api/feed")) {
-            String url = feeds.get(String.valueOf(uri.getQueryParameter("id")));
+            String id = String.valueOf(uri.getQueryParameter("id"));
+            byte[] body = fetcher.take(id);
+            if (body != null) return new WebResourceResponse("text/plain", null, new ByteArrayInputStream(body));
+            String url = feeds.get(id);
             return url == null ? missing() : new WebResourceResponse("text/plain", null, new WebStream(url));
         }
         if (path.equals("api/article")) return article(uri.getQueryParameter("url"));
@@ -154,7 +171,7 @@ class AppFiles extends WebViewClient {
         private InputStream in;
 
         WebStream(String url) {
-            this(url, "WorldNews/1.0 (RSS reader)");
+            this(url, FEED_AGENT);
         }
 
         WebStream(String url, String agent) {

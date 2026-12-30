@@ -1,3 +1,7 @@
+import { store } from "./store.js";
+import { app } from "./native.js";
+import { breathe, idle, sleep } from "./pace.js";
+
 // صورة الأرض من ناسا (Blue Marble) ملفوفة على كرة بـ WebGL. لو الموبايل مش بيدعمه، الكرة بتترسم بالحدود بس
 const VERTEX = `#version 300 es
 in vec2 spot;
@@ -42,6 +46,8 @@ void main() {
   // الغلاف الجوي بره الكرة
   float air = exp(-max(d - 1., 0.) * 16.) * .62;
   vec4 sky = vec4(vec3(.30, .58, 1.) * air, air * .55);
+  // السما: مفيش أرض هنا، فمنحسبش حاجة. حافة صغيرة بتتساب عشان الحساب اللي على الجيران
+  if (d > 1. + 4. / radius) { color = sky; return; }
   float z = sqrt(max(0., 1. - d * d));
   vec3 p = turn * vec3(q, z);
   float u = atan(p.y, p.x) / (2. * PI) + .5;
@@ -61,6 +67,10 @@ void main() {
 }`;
 
 const SHARP = 2; // كثافة الصورة، أعلى من كده تقيل من غير فرق باين
+const SLOW = 34; // ملي ثانية للفريم: أبطأ من كده الحركة بتبان متقطعة
+const BAND = 256;
+// ذاكرة قليلة: الصورة الصغيرة كفاية
+const SMALL = (navigator.deviceMemory ?? 4) <= 2;
 
 class Earth {
   constructor() {
@@ -68,25 +78,33 @@ class Earth {
     this.canvas.className = "earth";
     this.canvas.setAttribute("aria-hidden", "true");
     this.ready = false;
+    this.settled = false; // الصورة جهزت، أو اتأكدنا إنها مش هتيجي
+    this.sharp = store.get("sharp", SHARP);
+    this.slow = 0;
     this.onReady = new Set();
     this.canvas.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
       this.ready = false;
       this.changed();
     });
-    this.canvas.addEventListener("webglcontextrestored", () => this.start());
+    this.canvas.addEventListener("webglcontextrestored", () => {
+      this.texture = null;
+      this.start();
+    });
     this.start();
   }
 
   changed() {
+    this.settled = true;
     this.canvas.hidden = !this.ready;
     this.onReady.forEach((tell) => tell());
   }
 
   async start() {
     try {
-      const gl = (this.gl ??= this.canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: "low-power" }));
-      if (!gl) return;
+      // محرك الصفحات وقع قبل كده على الموبايل ده: الأرض بتترسم بالحدود بس، أخف بكتير
+      const gl = app?.isLight?.() ? null : (this.gl ??= this.canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false, stencil: false, powerPreference: "low-power" }));
+      if (!gl) return this.changed();
       const program = gl.createProgram();
       for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
         const shader = gl.createShader(type);
@@ -105,21 +123,63 @@ class Earth {
       gl.vertexAttribPointer(spot, 2, gl.FLOAT, false, 0, 0);
       this.at = Object.fromEntries(["middle", "radius", "near", "turn"].map((name) => [name, gl.getUniformLocation(program, name)]));
       const blob = await (await fetch("earth.jpg")).blob();
-      const most = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-      const picture = await (most < 4096 ? createImageBitmap(blob, { resizeWidth: 2048, resizeHeight: 1024 }) : createImageBitmap(blob));
-      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-      picture.close();
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      // صورة صغيرة الأول عشان التطبيق يفتح بسرعة، والكبيرة بعدها على مهلها
+      await this.upload(await createImageBitmap(blob, { resizeWidth: 2048, resizeHeight: 1024, resizeQuality: "high" }));
       this.ready = !gl.isContextLost();
+      if (this.ready && !SMALL && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 4096) this.sharpen(blob);
     } catch (e) {
       console.warn("earth:", e.message);
       this.ready = false;
     }
     this.changed();
+  }
+
+  async sharpen(blob) {
+    try {
+      await sleep(5000);
+      await idle();
+      await this.upload(await createImageBitmap(blob), true);
+      if (this.ready) this.onReady.forEach((tell) => tell());
+    } catch (e) {
+      console.warn("earth:", e.message);
+    }
+  }
+
+  // الصورة بتتبعت لكارت الشاشة شريط شريط، عشان الشاشة متقفش وهي بتتنقل
+  async upload(picture, slowly = false) {
+    const { gl } = this;
+    const { width, height } = picture;
+    const texture = gl.createTexture();
+    const type = gl.TEXTURE_2D;
+    gl.bindTexture(type, texture);
+    gl.texStorage2D(type, Math.log2(width) + 1, gl.RGBA8, width, height);
+    for (let y = 0; y < height; y += BAND) {
+      await (slowly ? idle() : breathe());
+      if (gl.isContextLost()) return picture.close();
+      gl.bindTexture(type, texture);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
+      gl.texSubImage2D(type, 0, 0, y, width, BAND, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+      gl.bindTexture(type, this.texture ?? texture);
+    }
+    picture.close();
+    gl.bindTexture(type, texture);
+    gl.generateMipmap(type);
+    gl.texParameteri(type, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(type, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(type, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    if (this.texture) gl.deleteTexture(this.texture);
+    this.texture = texture;
+  }
+
+  // حركتين بطيئتين ورا بعض والتطبيق فاضي: الموبايل ده محتاج صورة أخف
+  judge(frame) {
+    if (!this.ready || document.body.classList.contains("busy")) return;
+    this.slow = frame > SLOW ? this.slow + 1 : 0;
+    if (this.slow < 2 || this.sharp <= 1) return;
+    this.slow = 0;
+    this.sharp -= 0.5;
+    store.set("sharp", this.sharp);
   }
 
   // صورة واحدة بتتنقل بين الشاشات بدل ما كل شاشة تحمّلها لوحدها
@@ -130,7 +190,7 @@ class Earth {
   draw({ width, height, cx, cy, r, zoom, east, north, front }) {
     if (!this.ready) return false;
     const { gl, canvas, at } = this;
-    const ratio = Math.min(SHARP, window.devicePixelRatio || 1);
+    const ratio = Math.min(this.sharp, window.devicePixelRatio || 1);
     const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
     if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h });
     gl.viewport(0, 0, w, h);

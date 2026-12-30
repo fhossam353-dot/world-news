@@ -3,7 +3,7 @@ import { Globe } from "./globe.js";
 import { loadMap } from "./map.js";
 import { PLACES } from "./places.js";
 import { store } from "./store.js";
-import { related } from "./similar.js";
+import { relatedIn } from "./similar.js";
 import { DEFAULTS, BRIEF, pickBrief, dayKey, isWanted, mainNews } from "./alerts.js";
 import { keepStories, timeline } from "./archive.js";
 import { keepWar } from "./heat.js";
@@ -12,12 +12,13 @@ import { loadRates } from "./rates.js";
 import { widgetData } from "./widget.js";
 import { shareCard } from "./sharecard.js";
 import { $, $$, el, icon, openSheet, closeSheet } from "./dom.js";
-import { day, when, ago, dayName, stories, readingTime } from "./time.js";
+import { day, when, ago, dayName, stories, readingTime, money } from "./time.js";
+import { breathe, whenIdle } from "./pace.js";
 import { listenTo, voiceSheet, voiceText, speedText } from "./voice.js";
 import { articleOf, retryArticle, renderText, forgetText, spokenText, markSpoken, applyReading, readingSheet, readingZoom } from "./reading.js";
 import {
   app, on, translation, startTranslation, setTranslation, translateAll, translateFirst, arabicTitle, titleOf, summaryOf, isTranslated,
-  canSpeak, speech, speak, stopSpeaking,
+  canSpeak, speech, speak, stopSpeaking, fetchFeed,
 } from "./native.js";
 
 const TABS = { news: "الأخبار", map: "الخريطة", brief: "الموجز", more: "المزيد" };
@@ -68,7 +69,15 @@ const state = {
 const join = (...parts) => parts.filter(Boolean).join("، ");
 const origin = (n) => join(n.place?.name, n.sourceName);
 const storyLink = (n) => `#story=${encodeURIComponent(n.url)}`;
-const others = (n) => related(n, active(state.items), arabicTitle);
+// نفس الخبر عند باقي المصادر. الفهرس بيتعمل من جديد لما الأخبار أو الترجمة تتغير بس
+let twins = {};
+function others(n) {
+  if (twins.items !== state.items || twins.off !== state.off || twins.done !== translation.done || twins.on !== translation.on) {
+    twins = { items: state.items, off: state.off, done: translation.done, on: translation.on, find: relatedIn(active(state.items), arabicTitle), known: new Map() };
+  }
+  if (!twins.known.has(n.url)) twins.known.set(n.url, twins.find(n));
+  return twins.known.get(n.url);
+}
 const sizeOf = (title) => (title.length > 95 ? "longer" : title.length > 62 ? "long" : undefined);
 
 /* الأماكن: كل مكان تبع دولة، وكل دولة ليها صورة في places/ */
@@ -84,7 +93,7 @@ loadMap().then(
 );
 // كود الدولة لو ليها صورة وحدود عندنا
 const pictured = (n) => (lands.has(codeOf(n)) ? codeOf(n) : null);
-const stamp = (code) => el("img", { class: "stamp", src: `places/${code}.webp`, alt: "", decoding: "async", onerror: (e) => e.target.remove() });
+const stamp = (code) => el("img", { class: "stamp", src: `places/${code}.webp`, alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.target.remove() });
 const HOME = { lon: 32, lat: 27, size: 16 };
 const horizonOf = (n) => (n?.place ? { ...n.place, size: 9, ...lands.get(codeOf(n)), code: codeOf(n) } : HOME);
 const dotOf = (n) => (n?.place && lands.get(codeOf(n))?.name !== n.place.name ? [{ ...n.place, cat: n.cat, count: 1 }] : []);
@@ -117,7 +126,8 @@ function visible(query = "") {
 /* التحميل */
 const onMobileData = () => app?.isMetered?.() ?? (navigator.connection?.type === "cellular" || navigator.connection?.saveData === true);
 const saving = () => state.saver && onMobileData();
-const feedsNow = () => state.feeds.filter((f) => !state.off.includes(f.id) && (f.alerts || !saving()));
+// المصادر الأساسية الأول
+const feedsNow = () => state.feeds.filter((f) => !state.off.includes(f.id) && (f.alerts || !saving())).sort((a, b) => Boolean(b.alerts) - Boolean(a.alerts));
 
 async function load() {
   if (state.loading) return;
@@ -126,18 +136,25 @@ async function load() {
   render();
   const fresh = [];
   const feeds = feedsNow();
-  let shown = state.items.length > 0;
+  const before = state.items;
+  let shown = false;
+  // المصادر بتوصل مع بعض، فبنقراها واحد ورا التاني والشاشة بترد بينهم
+  let line = Promise.resolve();
+  const read = (feed, bytes) => {
+    const turn = line.then(breathe).then(() => parseFeed(decodeBytes(bytes), feed));
+    line = turn.catch(() => {});
+    return turn;
+  };
   await Promise.all(
     feeds.map(async (feed) => {
       try {
-        const res = await fetch(`api/feed?id=${feed.id}`, { signal: AbortSignal.timeout?.(20000) });
-        if (!res.ok) throw new Error(res.status);
-        const items = parseFeed(decodeBytes(await res.arrayBuffer()), feed);
+        const items = await read(feed, await fetchFeed(feed.id));
         fresh.push(items);
         state.health[feed.id] = items.length;
-        if (!shown && fresh.flat().length > 15) {
+        // مفيش أخبار قدامه أو قديمة: دفعة أولى من غير ما نستنى المواقع البطيئة. ولو نزل يقرا، منحركش حاجة تحت إيده
+        if (!shown && Date.now() - state.at > 36e5 && fresh.length >= (before.length ? 12 : 2) && $("#news").scrollTop < 40) {
           shown = true;
-          state.items = merge(fresh);
+          state.items = merge([...fresh, before]);
           render();
         }
       } catch {
@@ -153,26 +170,36 @@ async function load() {
     const kept = state.items.filter((n) => missed(n.source) && !state.off.includes(n.source) && Date.now() - n.date < 2 * 864e5);
     state.items = merge([...fresh, kept]);
     state.at = Date.now();
-    store.set("news", { at: state.at, items: state.items.slice(0, 300) });
   }
-  store.set("health", state.health);
   state.loading = false;
   document.body.classList.remove("busy");
   console.info(`news: ${state.items.length} items, ${feeds.filter((f) => state.health[f.id] > 0).length}/${feeds.length} sources`);
-  if (items.length) {
-    followTopics();
-    state.warNews = keepWar(active(state.items), state.warNews);
-    store.set("warNews", state.warNews);
-    archived = keepStories(active(state.items), archive(), arabicTitle);
-    store.set("archive", archived);
-    const main = mainNews(active(state.items), state.alerts);
-    app?.setWidget?.(JSON.stringify(widgetData(main.filter(arabicTitle), titleOf, CATEGORIES)));
-  }
+  // الأخبار تبان الأول، والحفظ وباقي الحسابات بعدها خطوة خطوة
   render();
+  if (items.length) await keep();
   translate();
 }
 
-const translate = () => translateAll(active(state.items).slice(0, 200), [...state.items, ...state.saved], refresh);
+const keep = () =>
+  whenIdle(
+    () => store.set("news", { at: state.at, items: state.items.slice(0, 300) }),
+    () => store.set("health", state.health),
+    () => {
+      followTopics();
+      if (route().view === "topicpage") render();
+    },
+    () => store.set("warNews", (state.warNews = keepWar(active(state.items), state.warNews))),
+    () => archive(),
+    () => (archived = keepStories(active(state.items), archive(), arabicTitle)),
+    () => store.set("archive", archived),
+    () => {
+      const main = mainNews(active(state.items), state.alerts);
+      app?.setWidget?.(JSON.stringify(widgetData(main.filter(arabicTitle), titleOf, CATEGORIES)));
+    },
+  );
+
+// اللي قدام المستخدم الأول. والتطبيق لسه بيحمّل: الخبر المفتوح بس
+const translate = () => translateAll(state.loading ? [] : [...visible().slice(0, 60), ...active(state.items).slice(0, 200)], [...state.items, ...state.saved, ...briefStories(), ...(state.open ? [state.open] : [])], refresh);
 
 // بيحدث الشاشة من غير ما يقطع على المستخدم وهو بيقرا
 function refresh() {
@@ -248,8 +275,9 @@ function row(n, { code = null, place = false } = {}) {
 
 /* بيغيّر المحتوى لو اختلف بس، عشان مكان المستخدم في الصفحة يفضل زي ما هو */
 function put(root, nodes) {
-  if (nodes.length === root.children.length && nodes.every((node, i) => node === root.children[i])) return;
-  root.replaceChildren(...nodes);
+  const wanted = new Set(nodes);
+  for (const child of [...root.children]) if (!wanted.has(child)) child.remove();
+  nodes.forEach((node, i) => root.children[i] !== node && root.insertBefore(node, root.children[i] ?? null));
 }
 
 /* سحب بالصباع يمين وشمال أو فوق وتحت */
@@ -301,6 +329,10 @@ function leads(items) {
 
 function showLead(n, list) {
   const title = n ? titleOf(n) : statusText(0);
+  const { clientWidth, clientHeight } = $("#news .hero");
+  const key = JSON.stringify([n?.url, title, n && ago(n.date), list.map((x) => x.url), lands.size, clientWidth, clientHeight, state.size]);
+  if (clientHeight && showLead.key === key) return;
+  showLead.key = clientHeight ? key : "";
   $("#news .say").replaceChildren(
     ...[
       n && el("span", { class: "spot" }, n.place && icon("pin"), n.place?.name ?? CATEGORIES[n.cat].name),
@@ -321,7 +353,7 @@ function showLead(n, list) {
   hero.setSpots(spots);
   const to = horizonOf(n);
   const same = hero.shown === `${n?.url}|${to.code}|${lands.size}`;
-  hero.aim(to, !same);
+  hero.aim(to, !same && !state.loading);
   hero.shown = `${n?.url}|${to.code}|${lands.size}`;
 }
 
@@ -337,13 +369,21 @@ onSwipe($("#news .hero"), (way) => {
   if (next) turn(next);
 });
 
-// صورة ثابتة لدولة، بتتعمل مرة واحدة لكل دولة
+// صورة ثابتة لدولة، بتتعمل مرة واحدة لكل دولة، ولما المستخدم يقرب منها بس
 const strips = new Map();
 function strip(code) {
   if (strips.has(code)) return strips.get(code);
   const land = lands.get(code);
   const canvas = el("canvas", { "aria-hidden": "true" });
-  new Globe(canvas, { still: true, frame: (w, h) => ({ cx: w * 0.36, cy: h / 2, r: Math.min(1500, (h * 1.05) / (Math.max(1.5, land.size) * (Math.PI / 180))) / 5 }) }).show(land, 5);
+  const near = new IntersectionObserver(
+    (seen) => {
+      if (!seen.some((x) => x.isIntersecting)) return;
+      near.disconnect();
+      new Globe(canvas, { still: true, frame: (w, h) => ({ cx: w * 0.36, cy: h / 2, r: Math.min(1500, (h * 1.05) / (Math.max(1.5, land.size) * (Math.PI / 180))) / 5 }) }).show(land, 5);
+    },
+    { root: $("#news"), rootMargin: "400px" },
+  );
+  near.observe(canvas);
   strips.set(code, canvas);
   return canvas;
 }
@@ -357,7 +397,14 @@ function showLand(code) {
   else location.hash = "map";
 }
 
+const blocksMade = new Map();
 function landBlock(code, items) {
+  const key = [stories(items.length), ...items.slice(0, 2).map((n) => n.url + titleOf(n))].join("|");
+  if (blocksMade.get(code)?.key !== key) blocksMade.set(code, { key, node: makeBlock(code, items) });
+  return blocksMade.get(code).node;
+}
+
+function makeBlock(code, items) {
   return el(
     "section",
     { class: "land" },
@@ -369,8 +416,18 @@ function landBlock(code, items) {
 const ONE_LAND = ["egypt", "us"];
 const BLOCKS_AT = [4, 11, 19];
 
+// أول الشاشة بس، والباقي لما المستخدم ينزل
+const FEW = 30;
+const MANY = 110;
+let rowsNow = FEW;
+$("#news").addEventListener("scroll", ({ target: box }) => {
+  if (rowsNow === MANY || box.scrollHeight - box.scrollTop - box.clientHeight > 1800) return;
+  rowsNow = MANY;
+  renderNews();
+}, { passive: true });
+
 function feed(items) {
-  const shown = items.slice(0, 110);
+  const shown = items.slice(0, rowsNow);
   const groups = new Map();
   if (!ONE_LAND.includes(state.cat) && state.cat !== "sport" && lands.size) {
     for (const n of inMain(items)) {
@@ -409,15 +466,13 @@ function renderNews() {
   const rest = items.filter((n) => !told.has(n.url));
   $("#news .fresh").hidden = !items.length;
   $("#news .status").textContent = statusText(items.length) || `اتحدثت ${ago(state.at)}`;
-  const key = JSON.stringify([state.cat, isDark(), lands.size, rest.slice(0, 110).map((n) => [n.url, titleOf(n), ago(n.date)])]);
+  const key = JSON.stringify([state.cat, isDark(), lands.size, Math.floor(Date.now() / 6e4), rest.slice(0, rowsNow).map((n) => [n.url, titleOf(n)])]);
   if (renderNews.key === key) return;
   renderNews.key = key;
   put($("#news .rows"), feed(rest));
 }
 
 /* الأسعار: في قسم الاقتصاد بس */
-const money = new Intl.NumberFormat("ar-EG-u-nu-latn", { maximumFractionDigits: 0 });
-const cents = new Intl.NumberFormat("ar-EG-u-nu-latn", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 let askedRates = 0;
 
 function renderRates() {
@@ -434,7 +489,7 @@ function renderRates() {
   if (box.hidden) return;
   const source = (name, url) => el("a", { href: url, target: "_blank", rel: "noopener noreferrer", dir: "ltr" }, name);
   box.replaceChildren(
-    el("div", { class: "across" }, state.rates.map(([name, value, unit]) => el("div", {}, el("span", {}, name), el("b", {}, value < 1000 ? cents.format(value) : money.format(value)), el("small", {}, unit)))),
+    el("div", { class: "across" }, state.rates.map(([name, value, unit]) => el("div", {}, el("span", {}, name), el("b", {}, money(value, value < 1000 ? 2 : 0)), el("small", {}, unit)))),
     el("p", { class: "note" }, "سعر عالمي تقريبي محسوب بالجنيه، وسعر الصاغة والبنوك بيختلف. المصدر: ", source("Rates By Exchange Rate API", "https://www.exchangerate-api.com"), "، ", source("xaus.com", "https://xaus.com"), "."),
   );
 }
@@ -584,6 +639,7 @@ onSwipe($("#brief"), (way) => (way === "right" ? slideBy(1) : way === "left" && 
 
 function renderBrief(listenNow) {
   const list = briefStories();
+  if (translateFirst(...list)) translate();
   state.slide = Math.min(state.slide, Math.max(0, list.length - 1));
   const n = list[state.slide];
   const title = n ? titleOf(n) : statusText(0) || "لسه مفيش أخبار كفاية للموجز.";
@@ -592,7 +648,7 @@ function renderBrief(listenNow) {
   $("#brief .marks").replaceChildren(...list.map((x, i) => el("button", { class: i <= state.slide ? "on" : undefined, "aria-label": `الخبر ${i + 1}`, "aria-current": i === state.slide ? "true" : undefined, onclick: () => slideBy(i - state.slide) }, el("i"))));
   $("#brief .bar").replaceChildren(
     ...[
-      el("div", {}, el("strong", {}, "موجز النهارده"), el("span", {}, day.format(Date.now()))),
+      el("div", {}, el("strong", {}, "موجز النهارده"), el("span", {}, day(Date.now()))),
       talking && el("button", { class: "pill speed", "aria-label": `الصوت والسرعة، ${speedText()}`, onclick: () => voiceSheet() }, speedText()),
       canSpeak && n && el("button", { class: "pill", "aria-label": briefPlaying() ? "وقّف القراءة" : undefined, onclick: () => listenBrief(list) }, icon(briefPlaying() ? "stop" : "listen"), talking ? null : briefPlaying() ? "بيجهز" : "اسمعه"),
     ].filter(Boolean),
@@ -692,7 +748,7 @@ function renderStory(url) {
   // الإنجليزي بيتعرض بالعربي لو الترجمة جاهزة والمستخدم مختارش الأصل
   const translated = english && Boolean(app?.startTranslator) && translation.on && translation.state === "ready" && !state.original;
   const title = !english || translated ? titleOf(n) : n.title;
-  const age = n.date && Date.now() - n.date > 20 * 36e5 ? day.format(n.date) : ago(n.date);
+  const age = n.date && Date.now() - n.date > 20 * 36e5 ? day(n.date) : ago(n.date);
   const [name, text] = [n.sourceName, join(age, art.words > 0 && readingTime(art.words))];
   $("#story header").replaceChildren(
     ...[
@@ -1363,6 +1419,7 @@ document.addEventListener("visibilitychange", () => {
   render();
   checkUpdate();
   if (Date.now() - state.at > (saving() ? 30 : 10) * 60e3) load();
+  else translate();
 });
 $("#update-go").addEventListener("click", () => app.downloadUpdate());
 checkUpdate();

@@ -1,16 +1,33 @@
 // كل الكلام مع تطبيق أندرويد هنا. على الويب app بيبقى undefined والمميزات دي بتختفي أو بتشتغل بالمتصفح
 import { store } from "./store.js";
+import { sleep } from "./pace.js";
 
 export const app = window.AndroidApp;
 const handlers = {};
 export const on = (name, handler) => (handlers[name] = handler);
 window.appEvent = (name, data) => handlers[name]?.(data);
 
+/* خلاصات الأخبار: أندرويد بينزلها بره الصفحة، ولما واحدة تخلص بيقول. من غير كده المصادر البطيئة بتوقف الصور والملفات اللي جوه التطبيق */
+const arrivals = new Map();
+on("feed", ({ id, ok }) => arrivals.get(id)?.(ok));
+
+export async function fetchFeed(id) {
+  if (app?.getFeed) {
+    const came = new Promise((resolve) => arrivals.set(id, resolve));
+    app.getFeed(id);
+    if (!(await Promise.race([came, sleep(40000)]))) throw new Error("feed");
+  }
+  const res = await fetch(`api/feed?id=${id}`, { signal: AbortSignal.timeout?.(20000) });
+  if (!res.ok) throw new Error(res.status);
+  return res.arrayBuffer();
+}
+
 /* الترجمة على الموبايل نفسه (ML Kit) */
 const texts = store.get("translations", {});
 const pending = new Map();
 let nextId = 1;
-export const translation = { on: store.get("translate", true), state: "off" };
+// done: عدد اللي اتترجم، عشان اللي حاسب حاجة على العناوين يعرف إنها اتغيرت
+export const translation = { on: store.get("translate", true), state: "off", done: 0 };
 
 on("translator", (state) => {
   translation.state = state;
@@ -46,41 +63,68 @@ export const translateText = (text) => (app?.translate && translation.on && tran
 const textOf = (n) => (translation.on ? (texts[n.url] ?? n.arabic) : null);
 export const arabicTitle = (n) => (n.lang === "ar" ? n.title : textOf(n)?.[0] || null);
 export const titleOf = (n) => arabicTitle(n) ?? n.title;
-export const summaryOf = (n) => (n.lang !== "ar" && textOf(n)?.[1]) || n.summary;
+// عنوان عربي وملخصه لسه متترجمش: مبنعرضش ملخص إنجليزي تحته
+export const summaryOf = (n) => (isTranslated(n) ? textOf(n)[1] || "" : n.summary);
 export const isTranslated = (n) => n.lang !== "ar" && Boolean(arabicTitle(n));
 
 let working = false;
-let first = null;
-const needs = (n) => n.lang !== "ar" && !texts[n.url];
+let wake = () => {};
+const urgent = []; // الخبر المفتوح قدام المستخدم: عنوانه وملخصه قبل الباقي
+const tried = new Set();
+const needsTitle = (n) => n.lang !== "ar" && !texts[n.url];
+const needsSummary = (n) => n.lang !== "ar" && Boolean(n.summary) && !texts[n.url]?.[1] && !tried.has(n.url);
 
+async function translateStory(n, whole) {
+  if (needsTitle(n)) {
+    const title = await ask(n.title);
+    if (!title) return false;
+    texts[n.url] = [title];
+  }
+  if (whole && needsSummary(n)) {
+    tried.add(n.url);
+    texts[n.url][1] = await ask(n.summary);
+  }
+  translation.done++;
+  return true;
+}
+
+/** العناوين بالترتيب، وبين كل واحد والتاني راحة قد وقته، عشان الموبايل ميتقلش ويسخن. */
 export async function translateAll(items, keep, onProgress) {
   if (working || translation.state !== "ready" || !translation.on) return;
   working = true;
-  const queue = items.filter(needs);
-  let done = 0;
-  while (first || queue.length) {
-    // الخبر المفتوح قدام المستخدم بيتترجم قبل الباقي
-    const urgent = first;
-    const n = urgent ?? queue.shift();
-    first = null;
-    if (!needs(n)) continue;
-    const title = await ask(n.title);
-    if (!title) continue;
-    texts[n.url] = [title, n.summary ? (await ask(n.summary)) || "" : ""];
-    done++;
-    if (urgent || done % 12 === 0) onProgress();
+  const queue = items.filter(needsTitle);
+  let told = Date.now();
+  let news = 0;
+  let any = false;
+  while (urgent.length || (queue.length && !document.hidden)) {
+    const now = urgent.shift();
+    const n = now ?? queue.shift();
+    if (!needsTitle(n) && !(now && needsSummary(n))) continue;
+    const start = Date.now();
+    if (!(await translateStory(n, Boolean(now)))) continue;
+    news++;
+    any = true;
+    if (now || Date.now() - told > 2500) {
+      onProgress();
+      told = Date.now();
+      news = 0;
+    }
+    if (!urgent.length) await Promise.race([sleep(Math.min(500, Date.now() - start)), new Promise((done) => (wake = done))]);
   }
   working = false;
-  if (!done) return;
+  if (!any) return;
   const urls = new Set(keep.map((n) => n.url));
   for (const url of Object.keys(texts)) if (!urls.has(url)) delete texts[url];
   store.set("translations", texts);
-  onProgress();
+  if (news) onProgress();
 }
 
-export const translateFirst = (n) => {
-  if (needs(n)) first = n;
-};
+export function translateFirst(...stories) {
+  const wanted = stories.filter((n) => (needsTitle(n) || needsSummary(n)) && !urgent.includes(n));
+  urgent.push(...wanted);
+  if (wanted.length) wake();
+  return wanted.length > 0;
+}
 
 /* القراءة بالصوت */
 export const canSpeak = Boolean(app?.speak || window.speechSynthesis);

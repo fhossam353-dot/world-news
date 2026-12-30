@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -34,6 +35,8 @@ public class MainActivity extends Activity {
 
     private FrameLayout frame;
     private WebView web;
+    private AppFiles files;
+    private boolean broken;
     private VoicePack voicePack;
     private Speaker speaker;
     private ArabicTranslator translator;
@@ -44,7 +47,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.night));
-        new AppFiles(this) {
+        files = new AppFiles(this) {
             @Override
             void openOutside(Uri uri) {
                 MainActivity.this.open(uri);
@@ -52,9 +55,10 @@ public class MainActivity extends Activity {
 
             @Override
             void crashed() {
-                recreate();
+                MainActivity.this.crashed();
             }
-        }.attach(web);
+        };
+        files.attach(web);
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         voicePack = new VoicePack(this, (packState, percent) -> send("voice", json("state", packState, "percent", percent)));
         speaker = new Speaker(this, voicePack, (event, id) -> runOnUiThread(() -> spoken(event, id)));
@@ -64,6 +68,29 @@ public class MainActivity extends Activity {
         if (state == null || web.restoreState(state) == null) {
             web.loadUrl(AppFiles.ROOT + "index.html#" + hashOf(getIntent()));
         }
+    }
+
+    /**
+     * محرك الصفحات وقع. لو كان قدام المستخدم، التطبيق بيفتح أخف (من غير صورة الأرض) لمدة أسبوع،
+     * ولو وقع كذا مرة ورا بعض بيقفل بدل ما يفضل يفتح ويقع.
+     */
+    private void crashed() {
+        broken = true;
+        if (!visible) {
+            recreate();
+            return;
+        }
+        SharedPreferences prefs = getSharedPreferences("health", MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        int times = now - prefs.getLong("at", 0) < 2 * 60_000 ? prefs.getInt("times", 0) + 1 : 1;
+        prefs.edit().putLong("at", now).putInt("times", times).apply();
+        if (times > 3) finish();
+        else recreate();
+    }
+
+    private boolean isLight() {
+        long since = System.currentTimeMillis() - getSharedPreferences("health", MODE_PRIVATE).getLong("at", 0);
+        return since < 7 * 24 * 60 * 60_000L;
     }
 
     /** من أندرويد 15 التطبيق بيترسم تحت شريط الحالة، فبنسيب مكانه ومكان الكيبورد. */
@@ -99,6 +126,8 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        // الفحص اللي في الخلفية بيستخدم نفس محرك الصفحات، فبيسيبه للي قدام المستخدم
+        NewsJob.giveWay();
     }
 
     @Override
@@ -122,7 +151,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        web.saveState(state);
+        if (!broken) web.saveState(state);
     }
 
     @Override
@@ -143,6 +172,7 @@ public class MainActivity extends Activity {
         closeArticle();
         speaker.close();
         translator.close();
+        files.close();
         web.destroy();
         super.onDestroy();
     }
@@ -259,6 +289,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String appLink() {
             return BuildConfig.SHARE_URL;
+        }
+
+        @JavascriptInterface
+        public void getFeed(String id) {
+            files.getFeed(id, ok -> runOnUiThread(() -> send("feed", json("id", id, "ok", ok))));
+        }
+
+        @JavascriptInterface
+        public boolean isLight() {
+            return MainActivity.this.isLight();
         }
 
         @JavascriptInterface

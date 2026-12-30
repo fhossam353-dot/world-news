@@ -41,3 +41,39 @@ export function related(story, items, arabic = (n) => (n.lang === "ar" ? n.title
   }
   return [...found.values()];
 }
+
+const plain = (n) => (n.lang === "ar" ? n.title : null);
+
+/** نفس نتيجة related بالظبط، بس بفهرس كلمات بدل مقارنة كل خبر بكل خبر. بترجع دالة بتاخد الخبر. */
+export function relatedIn(items, arabic = plain) {
+  const own = new Map(); // كلمة في العنوان الأصلي، بلغته
+  const ours = new Map(); // كلمة في العنوان العربي
+  const add = (map, key, i) => (map.has(key) ? map.get(key).push(i) : map.set(key, [i]));
+  const titles = items.map((n, i) => {
+    const mine = wordsOf(n.title);
+    const title = arabic(n);
+    const ar = title && title !== n.title ? wordsOf(title) : title ? mine : null;
+    for (const word of mine) add(own, `${n.lang}:${word}`, i);
+    if (ar) for (const word of ar) add(ours, word, i);
+    return { mine, ar };
+  });
+  return (story) => {
+    const hits = new Set();
+    const look = (words, listOf, sizeOf, fits) => {
+      const shared = new Map();
+      for (const word of words) for (const i of listOf(word) ?? []) shared.set(i, (shared.get(i) ?? 0) + 1);
+      for (const [i, count] of shared) if (count >= 3 && fits(items[i]) && count / Math.min(words.size, sizeOf(titles[i])) >= 0.5) hits.add(i);
+    };
+    look(wordsOf(story.title), (word) => own.get(`${story.lang}:${word}`), (t) => t.mine.size, () => true);
+    const title = arabic(story);
+    if (title) look(wordsOf(title), (word) => ours.get(word), (t) => t.ar.size, (n) => n.lang !== story.lang);
+    const found = new Map();
+    for (const i of [...hits].sort((a, b) => a - b)) {
+      const other = items[i];
+      if (other.source === story.source || found.has(other.source)) continue;
+      if (story.date && other.date && Math.abs(story.date - other.date) > 36 * 36e5) continue;
+      found.set(other.source, other);
+    }
+    return [...found.values()];
+  };
+}

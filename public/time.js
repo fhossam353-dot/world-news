@@ -1,7 +1,12 @@
-const ZONE = "ar-EG-u-nu-latn";
-const clock = new Intl.DateTimeFormat(ZONE, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const week = new Intl.DateTimeFormat(ZONE, { weekday: "long" });
-export const day = new Intl.DateTimeFormat(ZONE, { weekday: "long", day: "numeric", month: "long" });
+// مكتوبة هنا بدل Intl، لأن تجهيزه بيوقف الشاشة على الموبايلات الضعيفة
+const DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const two = (n) => String(n).padStart(2, "0");
+const clock = (t) => `${two(new Date(t).getHours())}:${two(new Date(t).getMinutes())}`;
+const week = (t) => DAYS[new Date(t).getDay()];
+export const day = (t) => `${week(t)}، ${new Date(t).getDate()} ${MONTHS[new Date(t).getMonth()]}`;
+// 5230.5 بتبقى 5,230.50
+export const money = (value, digits = 0) => value.toFixed(digits).replace(/\B(?=(\d{3})+(?!\d))(?<!\.\d*)/g, ",");
 
 const start = (t) => new Date(t).setHours(0, 0, 0, 0);
 const daysAgo = (date, now = Date.now()) => Math.round((start(now) - start(date)) / 864e5);
@@ -14,7 +19,7 @@ const minutes = (n) => counted(n, ["دقيقة", "دقيقتين", "دقايق",
 export function when(date) {
   if (!date) return "";
   const days = daysAgo(date);
-  return days < 1 ? clock.format(date) : days === 1 ? "امبارح" : week.format(date);
+  return days < 1 ? clock(date) : days === 1 ? "امبارح" : week(date);
 }
 
 export function ago(date, now = Date.now()) {
@@ -24,8 +29,8 @@ export function ago(date, now = Date.now()) {
   if (passed < 60) return `من ${minutes(passed)}`;
   const hours = Math.floor(passed / 60);
   if (hours < 12 || daysAgo(date, now) < 1) return `من ${counted(hours, ["ساعة", "ساعتين", "ساعات", "ساعة"])}`;
-  return daysAgo(date, now) === 1 ? "امبارح" : week.format(date);
+  return daysAgo(date, now) === 1 ? "امبارح" : week(date);
 }
 
-export const dayName = (date) => (daysAgo(date) < 1 ? "النهارده" : daysAgo(date) === 1 ? "امبارح" : day.format(date));
+export const dayName = (date) => (daysAgo(date) < 1 ? "النهارده" : daysAgo(date) === 1 ? "امبارح" : day(date));
 export const readingTime = (words) => `قراية ${minutes(Math.max(1, Math.round(words / 180)))}`;

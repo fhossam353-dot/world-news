@@ -1,5 +1,5 @@
 import { norm } from "./news.js";
-import { related } from "./similar.js";
+import { related, relatedIn } from "./similar.js";
 import { topicTest } from "./topics.js";
 
 export const DEFAULTS = { on: false, topics: ["war", "economy", "egypt"], places: [] };
@@ -39,8 +39,9 @@ export const mainNews = (items, prefs) => (prefs.topics.includes("sport") ? item
 
 export function pickBrief(items, arabic, now = Date.now(), size = 5) {
   const recent = items.filter((n) => n.date && now - n.date < 18 * HOUR).slice(0, 250);
+  const same = relatedIn(recent, arabic);
   const ranked = recent
-    .map((story) => ({ story, weight: related(story, recent, arabic).length }))
+    .map((story) => ({ story, weight: same(story).length }))
     .sort((a, b) => b.weight - a.weight || b.story.date - a.story.date);
   const picked = [];
   for (const { story } of ranked) {

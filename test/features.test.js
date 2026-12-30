@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { classify } from "../public/news.js";
-import { related } from "../public/similar.js";
+import { related, relatedIn } from "../public/similar.js";
 import { pickAlert, remember, pickBrief, briefDue, dayKey } from "../public/alerts.js";
 import { topicTest, collect } from "../public/topics.js";
 import { keepWar } from "../public/heat.js";
@@ -22,6 +22,26 @@ test("finds the same story in other sources", () => {
   const same = story("a", "توقيع اتفاق وقف إطلاق النار في جنيف");
   const old = story("d", "توقيع اتفاق وقف إطلاق النار في جنيف", { date: NOW - 60 * 36e5 });
   assert.deepEqual(related(a, [a, b, c, same, old]), [b]);
+});
+
+test("the word index finds exactly what comparing every pair finds", () => {
+  const ar = "اتفاق هدنة مفاوضات جنيف قمة أسعار نفط زلزال اليابان مطار القاهرة وزير بنك انتخابات".split(" ");
+  const en = "deal truce talks geneva summit prices oil earthquake japan airport cairo minister bank election".split(" ");
+  let seed = 11;
+  const any = (list) => list[(seed = (seed * 16807) % 2147483647) % list.length];
+  const items = Array.from({ length: 240 }, (_, i) => {
+    const lang = i % 3 ? "ar" : "en";
+    return story(`s${i % 9}`, Array.from({ length: 5 }, () => any(lang === "ar" ? ar : en)).join(" "), { lang, date: NOW - (i % 60) * 36e5, arabic: i % 2 ? null : Array.from({ length: 5 }, () => any(ar)).join(" ") });
+  });
+  const arabic = (x) => (x.lang === "ar" ? x.title : x.arabic);
+  const find = relatedIn(items, arabic);
+  let found = 0;
+  for (const one of items) {
+    const want = related(one, items, arabic);
+    found += want.length;
+    assert.deepEqual(find(one).map((x) => x.url), want.map((x) => x.url));
+  }
+  assert.ok(found > 50);
 });
 
 test("compares across languages only through the Arabic title", () => {

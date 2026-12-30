@@ -42,6 +42,7 @@ export class Globe {
     loadMap().then(
       (map) => {
         this.map = map;
+        if (this.size && this.onCountry) map.touchable();
         this.draw();
       },
       (e) => console.warn("map:", e.message),
@@ -49,6 +50,7 @@ export class Globe {
     if (horizon || still) return;
     canvas.addEventListener("pointerdown", (e) => {
       cancelAnimationFrame(this.moving);
+      this.flying = false;
       canvas.setPointerCapture(e.pointerId);
       this.fingers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
       this.grab(this.fingers.size > 1);
@@ -69,6 +71,7 @@ export class Globe {
       (e) => {
         e.preventDefault();
         cancelAnimationFrame(this.moving);
+        this.flying = false;
         this.zoomAt({ x: e.offsetX, y: e.offsetY }, this.zoom * Math.exp(-e.deltaY / 400));
       },
       { passive: false },
@@ -170,12 +173,14 @@ export class Globe {
   resize() {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     if (!w || !h) return;
-    const ratio = this.fixed || Math.min(3, window.devicePixelRatio || 1);
+    // الأسامي بس هي اللي محتاجة أعلى دقة، وهي على الخريطة
+    const ratio = this.fixed || Math.min(this.horizon || this.still ? 2 : 3, window.devicePixelRatio || 1);
     // الصورة الثابتة اللي اترسمت خلاص مش محتاجة تترسم تاني لما الصفحة تظهر
     if (this.still && this.done && this.size.w === w && this.size.h === h) return;
     this.ratio = ratio;
-    this.canvas.width = w * this.ratio;
-    this.canvas.height = h * this.ratio;
+    const [wide, high] = [Math.round(w * ratio), Math.round(h * ratio)];
+    if (this.canvas.width !== wide || this.canvas.height !== high) Object.assign(this.canvas, { width: wide, height: high });
+    if (this.onCountry) this.map?.touchable();
     if (this.horizon) this.size = { w, h, cx: w / 2, cy: h, r: 100, room: w };
     else this.size = { w, h, cx: w / 2, cy: h * 0.56, r: Math.min(w * 0.44, h * 0.42), room: Math.min(w, h), ...this.frame?.(w, h) };
     if (this.place) this.aim(this.place, false);
@@ -223,6 +228,8 @@ export class Globe {
     const to = { lon: place.lon, lat: clampLat(place.lat - angle) };
     const zoom = this.limit(wide / this.size.r);
     if (move && this.seen) return this.fly(to, zoom, 1500, (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2));
+    // الشاشة اتحدثت والأرض لسه بتلف: تكمل لنفس المكان من غير نطة
+    if (this.flying) return void (this.goal = { to, zoom });
     this.view = to;
     this.zoom = zoom;
     this.draw();
@@ -230,22 +237,29 @@ export class Globe {
 
   fly(to, zoom = this.zoom, time = 900, curve = (k) => 1 - (1 - k) ** 3) {
     cancelAnimationFrame(this.moving);
+    this.flying = false;
     if (calm()) {
       this.view = to;
       return this.setZoom(zoom);
     }
     const from = this.view;
     const near = Math.log(this.zoom);
-    const turn = ((((to.lon - from.lon + 540) % 360) + 360) % 360) - 180;
+    this.goal = { to, zoom };
+    this.flying = true;
     let start;
+    let frames = 0;
     const step = (t) => {
       start ??= t;
+      frames++;
+      const { to, zoom } = this.goal;
+      const turn = ((((to.lon - from.lon + 540) % 360) + 360) % 360) - 180;
       const k = Math.min(1, (t - start) / time);
       const ease = curve(k);
+      this.flying = k < 1;
       this.view = { lon: from.lon + turn * ease, lat: from.lat + (to.lat - from.lat) * ease };
       this.setZoom(Math.exp(near + (Math.log(zoom) - near) * ease));
-      this.flying = k < 1;
       if (k < 1) this.moving = requestAnimationFrame(step);
+      else earth().judge((t - start) / frames);
     };
     this.moving = requestAnimationFrame(step);
   }
@@ -309,6 +323,8 @@ export class Globe {
     cancelAnimationFrame(this.asked);
     this.asked = undefined;
     if (!this.size || !this.canvas.clientWidth) return;
+    // الصورة الثابتة بتترسم مرة واحدة، لما كل حاجتها تكون جاهزة
+    if (this.still && !this.fixed && !(this.map && earth().settled)) return;
     const g = this.canvas.getContext("2d");
     const r = this.size.r * this.zoom;
     if (this.horizon) this.size.cy = this.horizon.limb + r;
@@ -358,7 +374,7 @@ export class Globe {
 
   lines(g, { east, north, front }, r) {
     const { w, h, cx, cy } = this.size;
-    const { points, chunks } = this.map.levels[this.zoom < 2 || (this.horizon && this.flying) ? 0 : this.zoom < 5 ? 1 : 2];
+    const { points, chunks } = this.map.level(this.zoom < 2 || (this.horizon && this.flying) ? 0 : this.zoom < 5 ? 1 : 2);
     // أبعد زاوية باينة من نص الشاشة
     const corner = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)) / r;
     const wide = corner >= 1 ? Math.PI / 2 : Math.asin(corner);
